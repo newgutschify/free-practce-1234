@@ -49,6 +49,7 @@ import {
   cpnCategorySchema,
   cpnCsvImportCommitSchema,
   cpnDealSchema,
+  cpnNewsletterSchema,
   cpnPageSchema,
   loginSchema,
 } from './server/validation.ts';
@@ -402,7 +403,9 @@ async function startServer() {
     const base = getBaseOrigin(req);
     const urls: { loc: string; lastmod?: string; priority?: string }[] = [
       { loc: `${base}/gutscheine`, priority: '1.0' },
+      { loc: `${base}/gutscheine/deals`, priority: '0.9' },
       { loc: `${base}/gutscheine/brands`, priority: '0.8' },
+      { loc: `${base}/gutscheine/blog`, priority: '0.8' },
     ];
     for (const brand of db.cpn_brands.filter((b) => b.is_active)) {
       urls.push({
@@ -415,6 +418,13 @@ async function startServer() {
       urls.push({
         loc: `${base}/gutscheine/category/${cat.slug}`,
         priority: '0.8',
+      });
+    }
+    for (const post of db.cpn_blog_posts.filter((p) => p.is_published)) {
+      urls.push({
+        loc: `${base}/gutscheine/blog/${post.slug}`,
+        lastmod: post.published_at,
+        priority: '0.7',
       });
     }
     for (const page of db.cpn_pages.filter((p) => p.is_published)) {
@@ -490,12 +500,53 @@ async function startServer() {
 
     const activeDeals = enrichCouponDeals(db).filter((d) => d.is_active);
     const publishedPages = db.cpn_pages.filter((p) => p.is_published);
+    const sponsoredOffers = db.cpn_sponsored_offers.filter((o) => o.is_active);
+    const blogPosts = [...db.cpn_blog_posts]
+      .filter((p) => p.is_published)
+      .sort((a, b) => b.published_at.localeCompare(a.published_at));
 
     res.json({
       brands: activeBrands,
       categories: activeCategories,
       deals: activeDeals,
       pages: publishedPages,
+      sponsored_offers: sponsoredOffers,
+      blog_posts: blogPosts,
+    });
+  });
+
+  // Public Newsletter signup strictly for Dealyx (Part 2)
+  app.post('/api/public/coupons/newsletter', (req, res) => {
+    if (!verifyCsrf(req)) {
+      res.status(403).json({ error: 'Ungültige Anfrage-Herkunft.' });
+      return;
+    }
+    const parsed = cpnNewsletterSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Bitte prüfe deine Eingaben.' });
+      return;
+    }
+    const db = loadDb();
+    const email = parsed.data.email.toLowerCase();
+    const existing = db.cpn_newsletter_subscribers.find((s) => s.email.toLowerCase() === email);
+    if (existing) {
+      res.status(200).json({
+        ok: true,
+        alreadySubscribed: true,
+        message: 'Diese E-Mail-Adresse ist bereits für den Dealyx-Newsletter angemeldet.',
+      });
+      return;
+    }
+    db.cpn_newsletter_subscribers.push({
+      id: newId('sub'),
+      email,
+      consent_accepted: true,
+      subscribed_at: new Date().toISOString(),
+    });
+    saveDb(db);
+    res.status(201).json({
+      ok: true,
+      message: 'Vielen Dank! Du erhältst ab sofort die besten Dealyx-Deals per E-Mail.',
     });
   });
 

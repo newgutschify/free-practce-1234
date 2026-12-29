@@ -61,3 +61,29 @@ export interface GutscheinPage {
   meta_description: string;
   is_published: boolean;
 }
+
+export interface GutscheinSponsoredOffer {
+  id: string;
+  badge: 'GESPONSERT' | 'HOT OFFER';
+  title: string;
+  shop_name: string;
+  discount_text: string;
+  image_url: string;
+  affiliate_url: string;
+  is_active: boolean;
+}
+
+export interface GutscheinBlogPost {
+  id: string;
+  title: string;
+  slug: string;
+  category_label: string;
+  excerpt: string;
+  content_mdx_or_html: string;
+  cover_image_url: string;
+  published_at: string;
+  meta_title: string;
+  meta_description: string;
+  is_published: boolean;
+}
+

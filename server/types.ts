@@ -224,6 +224,38 @@ export interface CpnPageRecord {
   updated_at: string;
 }
 
+export interface CpnSponsoredOfferRecord {
+  id: string;
+  badge: 'GESPONSERT' | 'HOT OFFER';
+  title: string;
+  shop_name: string;
+  discount_text: string;
+  image_url: string;
+  affiliate_url: string;
+  is_active: boolean;
+}
+
+export interface CpnBlogPostRecord {
+  id: string;
+  title: string;
+  slug: string;
+  category_label: string;
+  excerpt: string;
+  content_mdx_or_html: string;
+  cover_image_url: string;
+  published_at: string;
+  meta_title: string;
+  meta_description: string;
+  is_published: boolean;
+}
+
+export interface CpnNewsletterSubscriberRecord {
+  id: string;
+  email: string;
+  consent_accepted: boolean;
+  subscribed_at: string;
+}
+
 export interface CpnImportJobRecord {
   id: string;
   file_name: string;
@@ -253,10 +285,13 @@ export interface DualDatabaseSchema {
   cmp_blog_posts: CmpBlogPostRecord[];
   cmp_affiliate_clicks: CmpAffiliateClickRecord[];
 
-  // Module 2: Coupons / Gutscheine (cpn_*)
+  // Module 2: Dealyx Coupons / Gutscheine (cpn_*)
   cpn_brands: CpnBrandRecord[];
   cpn_categories: CpnCategoryRecord[];
   cpn_deals: CpnDealRecord[];
   cpn_pages: CpnPageRecord[];
+  cpn_sponsored_offers: CpnSponsoredOfferRecord[];
+  cpn_blog_posts: CpnBlogPostRecord[];
+  cpn_newsletter_subscribers: CpnNewsletterSubscriberRecord[];
   cpn_import_jobs: CpnImportJobRecord[];
 }

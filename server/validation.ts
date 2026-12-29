@@ -191,3 +191,10 @@ export const cpnCsvImportCommitSchema = z.object({
   mapping: z.record(z.string(), z.string()),
   rows: z.array(z.record(z.string(), z.string())).min(1).max(5_000),
 });
+
+export const cpnNewsletterSchema = z.object({
+  email: z.string().trim().email('Bitte gib eine gültige E-Mail-Adresse ein.').max(200),
+  consent: z.literal(true, {
+    message: 'Bitte stimme der Datenschutzerklärung zu.',
+  }),
+});

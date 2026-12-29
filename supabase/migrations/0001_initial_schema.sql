@@ -253,6 +253,40 @@ create table if not exists public.cpn_pages (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.cpn_sponsored_offers (
+  id uuid primary key default gen_random_uuid(),
+  badge text not null check (badge in ('GESPONSERT', 'HOT OFFER')),
+  title text not null,
+  shop_name text not null,
+  discount_text text not null,
+  image_url text not null,
+  affiliate_url text not null,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.cpn_blog_posts (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  slug text not null unique,
+  category_label text not null default 'SPARTIPPS',
+  excerpt text not null default '',
+  content_mdx_or_html text not null default '',
+  cover_image_url text not null default '',
+  published_at date not null default current_date,
+  meta_title text not null default '',
+  meta_description text not null default '',
+  is_published boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.cpn_newsletter_subscribers (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  consent_accepted boolean not null default true,
+  subscribed_at timestamptz not null default now()
+);
+
 -- ----------------------------------------------------------------------------
 -- ROW LEVEL SECURITY (Public Read on Published Rows, Service-Role Writes)
 -- ----------------------------------------------------------------------------
@@ -276,6 +310,9 @@ alter table public.cpn_categories enable row level security;
 alter table public.cpn_deals enable row level security;
 alter table public.cpn_deal_categories enable row level security;
 alter table public.cpn_pages enable row level security;
+alter table public.cpn_sponsored_offers enable row level security;
+alter table public.cpn_blog_posts enable row level security;
+alter table public.cpn_newsletter_subscribers enable row level security;
 
 -- Public read policies (strictly published/active only)
 drop policy if exists "public_read_cmp_categories" on public.cmp_categories;
@@ -311,7 +348,13 @@ create policy "public_read_cpn_deals" on public.cpn_deals for select using (is_a
 drop policy if exists "public_read_cpn_pages" on public.cpn_pages;
 create policy "public_read_cpn_pages" on public.cpn_pages for select using (is_published = true);
 
--- Lock admin tables completely from anon/authenticated clients (server service_role bypasses RLS)
+drop policy if exists "public_read_cpn_sponsored_offers" on public.cpn_sponsored_offers;
+create policy "public_read_cpn_sponsored_offers" on public.cpn_sponsored_offers for select using (is_active = true);
+
+drop policy if exists "public_read_cpn_blog_posts" on public.cpn_blog_posts;
+create policy "public_read_cpn_blog_posts" on public.cpn_blog_posts for select using (is_published = true);
+
+-- Lock admin and private tables completely from anon/authenticated clients (server service_role bypasses RLS)
 drop policy if exists "deny_admin_users" on public.admin_users;
 create policy "deny_admin_users" on public.admin_users for all using (false);
 
@@ -320,6 +363,9 @@ create policy "deny_cmp_import_jobs" on public.cmp_import_jobs for all using (fa
 
 drop policy if exists "deny_cmp_clicks" on public.cmp_affiliate_clicks;
 create policy "deny_cmp_clicks" on public.cmp_affiliate_clicks for all using (false);
+
+drop policy if exists "deny_cpn_newsletter" on public.cpn_newsletter_subscribers;
+create policy "deny_cpn_newsletter" on public.cpn_newsletter_subscribers for all using (false);
 
 drop policy if exists "public_read_redirects" on public.slug_redirects;
 create policy "public_read_redirects" on public.slug_redirects for select using (true);
