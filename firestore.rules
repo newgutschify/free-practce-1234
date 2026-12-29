@@ -1,0 +1,184 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'hellogutschify@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidSlug(val) {
+      return val is string && val.size() >= 1 && val.size() <= 200 && val.matches('^[a-z0-9-]+$');
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name_nl', 'slug', 'sort_order', 'is_active']) &&
+        data.keys().hasOnly(['name_nl', 'slug', 'parent_id', 'description_nl', 'icon_name', 'meta_title', 'meta_description', 'sort_order', 'is_active', 'updatedAt']) &&
+        data.name_nl is string && data.name_nl.size() >= 2 && data.name_nl.size() <= 120 &&
+        isValidSlug(data.slug) &&
+        data.sort_order is number &&
+        data.is_active is bool &&
+        (!('parent_id' in data) || data.parent_id == null || (data.parent_id is string && data.parent_id.size() <= 128)) &&
+        (!('description_nl' in data) || (data.description_nl is string && data.description_nl.size() <= 1000)) &&
+        (!('icon_name' in data) || (data.icon_name is string && data.icon_name.size() <= 64)) &&
+        (!('meta_title' in data) || (data.meta_title is string && data.meta_title.size() <= 160)) &&
+        (!('meta_description' in data) || (data.meta_description is string && data.meta_description.size() <= 320));
+    }
+
+    function isValidMerchant(data) {
+      return data.keys().hasAll(['name', 'slug', 'affiliate_network', 'is_trusted_nl']) &&
+        data.keys().hasOnly(['name', 'slug', 'affiliate_network', 'is_trusted_nl', 'logo_url', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidSlug(data.slug) &&
+        data.affiliate_network in ['awin', 'tradetracker', 'daisycon', 'manual', 'other'] &&
+        data.is_trusted_nl is bool;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['title_nl', 'slug', 'status', 'is_featured', 'primary_category_id']) &&
+        data.keys().hasOnly(['title_nl', 'slug', 'brand', 'ean_gtin', 'lowest_price_eur', 'original_price_eur', 'status', 'is_featured', 'primary_category_id', 'updatedAt']) &&
+        data.title_nl is string && data.title_nl.size() >= 2 && data.title_nl.size() <= 240 &&
+        isValidSlug(data.slug) &&
+        data.status in ['draft', 'published', 'archived'] &&
+        data.is_featured is bool &&
+        data.primary_category_id is string && data.primary_category_id.size() <= 128;
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['merchant_id', 'title_nl', 'discount_label', 'is_active']) &&
+        data.keys().hasOnly(['merchant_id', 'title_nl', 'code', 'discount_label', 'is_active', 'updatedAt']) &&
+        data.merchant_id is string && data.merchant_id.size() <= 128 &&
+        data.title_nl is string && data.title_nl.size() >= 2 && data.title_nl.size() <= 240 &&
+        data.discount_label is string && data.discount_label.size() <= 64 &&
+        data.is_active is bool;
+    }
+
+    function isValidCmsPage(data) {
+      return data.keys().hasAll(['title_nl', 'slug', 'is_published']) &&
+        data.keys().hasOnly(['title_nl', 'slug', 'content_mdx_or_html', 'is_published', 'updatedAt']) &&
+        data.title_nl is string && data.title_nl.size() >= 2 && data.title_nl.size() <= 200 &&
+        isValidSlug(data.slug) &&
+        data.is_published is bool &&
+        (!('content_mdx_or_html' in data) || (data.content_mdx_or_html is string && data.content_mdx_or_html.size() <= 50000));
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll(['title_nl', 'slug', 'status']) &&
+        data.keys().hasOnly(['title_nl', 'slug', 'excerpt_nl', 'content_mdx_or_html', 'category_id', 'status', 'updatedAt']) &&
+        data.title_nl is string && data.title_nl.size() >= 2 && data.title_nl.size() <= 240 &&
+        isValidSlug(data.slug) &&
+        data.status in ['draft', 'published'] &&
+        (!('excerpt_nl' in data) || (data.excerpt_nl is string && data.excerpt_nl.size() <= 600)) &&
+        (!('content_mdx_or_html' in data) || (data.content_mdx_or_html is string && data.content_mdx_or_html.size() <= 60000));
+    }
+
+    function isValidRedirect(data) {
+      return data.keys().hasAll(['entity_type', 'old_slug', 'new_slug']) &&
+        data.keys().hasOnly(['entity_type', 'old_slug', 'new_slug', 'updatedAt']) &&
+        data.entity_type in ['category', 'product', 'page', 'blog'] &&
+        data.old_slug is string && data.old_slug.size() >= 1 && data.old_slug.size() <= 240 &&
+        data.new_slug is string && data.new_slug.size() >= 1 && data.new_slug.size() <= 240;
+    }
+
+    // Connection probe document (read-only)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admin registry (restricted strictly to verified owner/admin)
+    match /admins/{userId} {
+      allow get: if isAdmin() && isValidId(userId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().is_active == true || isAdmin());
+      allow list: if resource.data.is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming());
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name_nl', 'slug', 'parent_id', 'description_nl', 'icon_name', 'meta_title', 'meta_description', 'sort_order', 'is_active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /merchants/{merchantId} {
+      allow get: if isValidId(merchantId);
+      allow list: if resource.data.is_trusted_nl == true || isAdmin();
+      allow create: if isAdmin() && isValidId(merchantId) && isValidMerchant(incoming());
+      allow update: if isAdmin() && isValidId(merchantId) && isValidMerchant(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'affiliate_network', 'is_trusted_nl', 'logo_url', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(merchantId);
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming());
+      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title_nl', 'slug', 'brand', 'ean_gtin', 'lowest_price_eur', 'original_price_eur', 'status', 'is_featured', 'primary_category_id', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId) && (existing().is_active == true || isAdmin());
+      allow list: if resource.data.is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(couponId) && isValidCoupon(incoming());
+      allow update: if isAdmin() && isValidId(couponId) && isValidCoupon(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['merchant_id', 'title_nl', 'code', 'discount_label', 'is_active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(couponId);
+    }
+
+    match /cms_pages/{pageId} {
+      allow get: if isValidId(pageId) && (existing().is_published == true || isAdmin());
+      allow list: if resource.data.is_published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(pageId) && isValidCmsPage(incoming());
+      allow update: if isAdmin() && isValidId(pageId) && isValidCmsPage(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title_nl', 'slug', 'content_mdx_or_html', 'is_published', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(pageId);
+    }
+
+    match /blog_posts/{postId} {
+      allow get: if isValidId(postId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming());
+      allow update: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title_nl', 'slug', 'excerpt_nl', 'content_mdx_or_html', 'category_id', 'status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    match /slug_redirects/{redirectId} {
+      allow get: if isValidId(redirectId);
+      allow list: if isAdmin() || resource.data.entity_type in ['category', 'product', 'page', 'blog'];
+      allow create: if isAdmin() && isValidId(redirectId) && isValidRedirect(incoming());
+      allow update: if isAdmin() && isValidId(redirectId) && isValidRedirect(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['entity_type', 'old_slug', 'new_slug', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(redirectId);
+    }
+  }
+}

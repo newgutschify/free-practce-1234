@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-900: #072746;
+  --color-navy-800: #0a3761;
+  --color-navy-700: #11497d;
+  --color-navy-50: #f0f4f8;
+
+  --color-energy-500: #ff6600;
+  --color-energy-600: #e55b00;
+  --color-energy-50: #fff4ec;
+
+  --color-meadow-500: #10b981;
+  --color-meadow-700: #047857;
+  --color-meadow-50: #ecfdf5;
+
+  --color-canvas: #f8fafc;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  button,
+  a {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle coupon perforation cutouts */
+.coupon-perforation {
+  background-image: radial-gradient(circle at 0 50%, #f8fafc 7px, transparent 7.5px),
+    radial-gradient(circle at 100% 50%, #f8fafc 7px, transparent 7.5px);
+}
+
+/* Focus ring polish */
+:focus-visible {
+  outline: 2px solid #ff6600;
+  outline-offset: 2px;
+}
+
+/* Smooth fade-in-up for modal/drawer */
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawerSlide {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes toastUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-modal-pop {
+  animation: modalPop 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-drawer-slide {
+  animation: drawerSlide 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-toast-up {
+  animation: toastUp 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-modal-pop,
+  .animate-drawer-slide,
+  .animate-toast-up {
+    animation: none;
+  }
+}

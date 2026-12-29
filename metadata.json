@@ -1,0 +1,6 @@
+{
+  "name": "HuisTuinVergelijk.nl",
+  "description": "Onafhankelijke Nederlandse prijsvergelijker en kortingscodes voor Huis & Tuin. Vergelijk realtime prijzen van bouwmarkten en webshops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
