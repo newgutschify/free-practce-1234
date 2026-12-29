@@ -1,35 +1,47 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent } from 'react';
 import {
-  Check,
-  ChevronDown,
+  Armchair,
+  Bath,
+  Bell,
+  ChefHat,
+  Cpu,
+  Flame,
+  Hammer,
   Heart,
-  Menu,
+  Home,
+  Lamp,
+  Percent,
+  Scissors,
   Search,
+  Sofa,
+  Thermometer,
   User,
   X,
 } from 'lucide-react';
-import { CATEGORIES } from '../data/catalog';
 import { CategoryId } from '../types/catalog';
 
 interface HeaderProps {
   searchQuery: string;
+  activeNavStrip: string;
   onSearchChange: (value: string) => void;
   onSearchSubmit: () => void;
-  onSelectCategory: (category: CategoryId) => void;
+  onSelectStripItem: (itemId: string, category?: CategoryId) => void;
   onNavigatePath: (path: string) => void;
   onOpenWishlist: () => void;
+  onOpenAlerts: () => void;
   onOpenLogin: () => void;
   onResetHome: () => void;
   wishlistCount: number;
+  alertCount: number;
   userEmail: string | null;
 }
 
 export function BrandLogo() {
   return (
-    <span className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0">
+    <span className="inline-flex items-center gap-2 whitespace-nowrap shrink-0">
       <svg
-        width="32"
-        height="32"
+        width="30"
+        height="30"
         viewBox="0 0 36 36"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -48,319 +60,212 @@ export function BrandLogo() {
           strokeWidth="1.5"
           strokeLinejoin="round"
         />
-        <path
-          d="M19.5 23.5C21.2 21.8 23.2 19.8 25.2 18"
-          stroke="#FFFFFF"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-        />
       </svg>
-      <span className="flex flex-col leading-none">
-        <span className="text-[16px] font-extrabold tracking-tight text-white">
-          Tuin &amp; Huis <span className="text-[#FF8533]">Vergelijker</span>
-        </span>
+      <span className="text-[19px] font-extrabold tracking-tight text-white leading-none">
+        Huis<span className="text-[#FF6600]">Tuin</span>
       </span>
     </span>
   );
 }
 
+const CATEGORY_STRIP: {
+  id: string;
+  label: string;
+  icon: typeof Percent;
+  category?: CategoryId;
+  highlight?: boolean;
+}[] = [
+  { id: 'deals', label: 'Deals', icon: Percent, highlight: true },
+  { id: 'tuinmeubelen', label: 'Tuinmeubelen', icon: Armchair, category: 'tuinmeubelen' },
+  { id: 'grasmaaiers', label: 'Grasmaaiers', icon: Scissors, category: 'grasmaaiers' },
+  { id: 'barbecues', label: 'Barbecues', icon: Flame, category: 'barbecues' },
+  { id: 'gereedschap', label: 'Gereedschap', icon: Hammer, category: 'klus' },
+  { id: 'verlichting', label: 'Verlichting', icon: Lamp, category: 'verlichting' },
+  { id: 'woonkamer', label: 'Woonkamer', icon: Sofa, category: 'wonen' },
+  { id: 'keuken', label: 'Keuken', icon: ChefHat, category: 'keuken' },
+  { id: 'smarthome', label: 'Smart Home', icon: Cpu, category: 'smarthome' },
+  { id: 'verwarming', label: 'Verwarming', icon: Thermometer, category: 'smarthome' },
+  { id: 'tuinhuisjes', label: 'Tuinhuisjes', icon: Home, category: 'tuinmeubelen' },
+  { id: 'sanitair', label: 'Sanitair', icon: Bath, category: 'klus' },
+];
+
 export function Header({
   searchQuery,
+  activeNavStrip,
   onSearchChange,
   onSearchSubmit,
-  onSelectCategory,
-  onNavigatePath,
+  onSelectStripItem,
   onOpenWishlist,
+  onOpenAlerts,
   onOpenLogin,
   onResetHome,
   wishlistCount,
+  alertCount,
   userEmail,
 }: HeaderProps) {
-  const [catOpen, setCatOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setCatOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSearchSubmit();
   };
 
-  const scrollToSection = (id: string) => {
-    setMobileMenuOpen(false);
-    setCatOpen(false);
-    onNavigatePath('/');
-    setTimeout(() => {
-      const el = document.getElementById(id);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  };
-
   return (
-    <header className="sticky top-0 z-40 w-full shadow-sm">
-      <div className="bg-[#072746] text-slate-200 border-b border-white/10">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-center px-4 sm:px-6 h-8 text-[12px] font-medium overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-4 sm:gap-6 whitespace-nowrap">
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-[#10B981]" strokeWidth={2.5} />
-              <span>Realtime prijsvergelijking van 150+ winkels</span>
+    <header className="sticky top-0 z-40 w-full bg-[#0A3761] shadow-sm">
+      {/* Main header row */}
+      <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-4 lg:gap-7 px-4 sm:px-6 h-[68px]">
+        <button
+          type="button"
+          onClick={onResetHome}
+          className="text-left focus-visible:outline-white rounded-md py-1 shrink-0"
+          aria-label="HuisTuinVergelijk.nl home"
+        >
+          <BrandLogo />
+        </button>
+
+        {/* Extra-wide rounded white search bar centered */}
+        <form
+          onSubmit={handleSubmit}
+          className="hidden md:flex flex-1 max-w-[660px] items-center h-[42px] rounded-full bg-white pl-4 pr-1.5 shadow-sm focus-within:ring-2 focus-within:ring-[#FF6600]/60 transition-shadow"
+          role="search"
+        >
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Waar ben je naar op zoek? bijv. robotmaaier, loungeset..."
+            className="w-full bg-transparent text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0 pr-2"
+            aria-label="Waar ben je naar op zoek?"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearchChange('')}
+              className="mr-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Zoekopdracht wissen"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+          <button
+            type="submit"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#0A3761] hover:bg-[#FFF4EC] hover:text-[#FF6600] transition-colors"
+            aria-label="Zoeken"
+          >
+            <Search className="h-4.5 w-4.5" strokeWidth={2.25} />
+          </button>
+        </form>
+
+        {/* Right utility icons: Verlanglijst, Prijsalert, Mijn account */}
+        <div className="flex items-center gap-3 sm:gap-5 text-white/95 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenWishlist}
+            className="relative inline-flex items-center gap-1.5 text-[13px] font-semibold hover:text-white transition-colors whitespace-nowrap"
+            aria-label={`Verlanglijst (${wishlistCount})`}
+          >
+            <Heart
+              className={`h-4.5 w-4.5 ${wishlistCount > 0 ? 'fill-[#FF6600] text-[#FF6600]' : ''}`}
+              strokeWidth={1.9}
+            />
+            <span className="hidden lg:inline">Verlanglijst</span>
+            {wishlistCount > 0 && (
+              <span className="rounded-full bg-[#FF6600] px-1.5 py-0.5 text-[10.5px] font-extrabold leading-none text-white tabular-nums">
+                {wishlistCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAlerts}
+            className="relative inline-flex items-center gap-1.5 text-[13px] font-semibold hover:text-white transition-colors whitespace-nowrap"
+            aria-label={`Prijsalert (${alertCount})`}
+          >
+            <Bell
+              className={`h-4.5 w-4.5 ${alertCount > 0 ? 'text-[#FF6600]' : ''}`}
+              strokeWidth={1.9}
+            />
+            <span className="hidden lg:inline">Prijsalert</span>
+            {alertCount > 0 && (
+              <span className="rounded-full bg-[#10B981] px-1.5 py-0.5 text-[10.5px] font-extrabold leading-none text-white tabular-nums">
+                {alertCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenLogin}
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold hover:text-white transition-colors whitespace-nowrap"
+            aria-label="Mijn account"
+          >
+            <User className="h-4.5 w-4.5" strokeWidth={1.9} />
+            <span className="hidden lg:inline max-w-[110px] truncate">
+              {userEmail ? userEmail.split('@')[0] : 'Mijn account'}
             </span>
-            <span aria-hidden="true" className="hidden sm:inline text-white/25">
-              ·
-            </span>
-            <span className="hidden sm:inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-[#10B981]" strokeWidth={2.5} />
-              <span>Transparante 90-dagen prijshistorie</span>
-            </span>
-            <span aria-hidden="true" className="hidden md:inline text-white/25">
-              ·
-            </span>
-            <span className="hidden md:inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-[#10B981]" strokeWidth={2.5} />
-              <span>Onafhankelijk &amp; gratis</span>
-            </span>
-          </div>
+          </button>
         </div>
       </div>
 
-      <div className="bg-[#0A3761]">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-4 lg:gap-6 px-4 sm:px-6 h-[72px]">
+      {/* Mobile search bar */}
+      <div className="md:hidden px-4 pb-3">
+        <form
+          onSubmit={handleSubmit}
+          className="flex items-center h-10 rounded-full bg-white pl-4 pr-1.5"
+          role="search"
+        >
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Waar ben je naar op zoek?"
+            className="w-full bg-transparent text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0"
+          />
           <button
-            type="button"
-            onClick={onResetHome}
-            className="text-left focus-visible:outline-white rounded-md py-1"
-            aria-label="HuisTuinVergelijk.nl home"
+            type="submit"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#0A3761]"
+            aria-label="Zoeken"
           >
-            <BrandLogo />
+            <Search className="h-4 w-4" />
           </button>
+        </form>
+      </div>
 
-          <form
-            onSubmit={handleSubmit}
-            className="hidden md:flex flex-1 max-w-[540px] items-center rounded-lg bg-white p-1 shadow-sm focus-within:ring-2 focus-within:ring-[#FF6600]/60 transition-shadow"
-            role="search"
+      {/* Slim horizontal category icon bar directly below header */}
+      <div className="bg-[#072B4D] border-t border-white/10">
+        <div className="mx-auto max-w-[1360px] px-4 sm:px-6 overflow-x-auto">
+          <nav
+            className="flex items-center justify-between gap-2 sm:gap-4 min-w-max py-2"
+            aria-label="Huis & Tuin categorieën"
           >
-            <Search className="ml-3 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Zoek op product, merk of winkel (bijv. loungeset, robotmaaier, Praxis...)"
-              className="w-full bg-transparent px-3 py-2 text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0"
-              aria-label="Zoek op product, merk of winkel"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => onSearchChange('')}
-                className="mr-1 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                aria-label="Zoekopdracht wissen"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-            <button
-              type="submit"
-              className="shrink-0 whitespace-nowrap rounded-md bg-[#FF6600] px-5 py-2 text-[13.5px] font-semibold text-white hover:bg-[#E55B00] transition-colors"
-            >
-              Zoeken
-            </button>
-          </form>
-
-          <nav className="hidden xl:flex items-center gap-5 text-[13.5px] font-medium text-white/90 shrink-0">
-            <div ref={dropdownRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setCatOpen((o) => !o)}
-                className="inline-flex items-center gap-1 py-2 hover:text-white transition-colors whitespace-nowrap shrink-0"
-                aria-expanded={catOpen}
-              >
-                <span>Categorieën</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-150 ${catOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-              {catOpen && (
-                <div className="animate-modal-pop absolute right-0 top-full mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl z-50">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectCategory('all');
-                      setCatOpen(false);
-                      scrollToSection('prijsdalingen');
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] font-semibold text-[#0A3761] hover:bg-slate-50"
+            {CATEGORY_STRIP.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeNavStrip === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectStripItem(item.id, item.category)}
+                  className={`group flex flex-col items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors whitespace-nowrap ${
+                    isActive
+                      ? 'text-white'
+                      : 'text-slate-200/85 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <span
+                    className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
+                      isActive || (item.highlight && activeNavStrip === 'deals')
+                        ? 'bg-[#FF6600] text-white'
+                        : 'text-slate-200/90 group-hover:text-white'
+                    }`}
                   >
-                    <span>Alle categorieën</span>
-                  </button>
-                  <div className="my-1 border-t border-slate-100" />
-                  {CATEGORIES.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        onSelectCategory(cat.id);
-                        setCatOpen(false);
-                        scrollToSection('prijsdalingen');
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] text-slate-700 hover:bg-slate-50 hover:text-[#0A3761]"
-                    >
-                      <span className="truncate">{cat.label}</span>
-                      <span className="text-[11px] text-slate-400 tabular-nums shrink-0 ml-2">
-                        {cat.count.replace(' producten', '')}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => scrollToSection('prijsdalingen')}
-              className="py-2 hover:text-white hover:underline underline-offset-4 decoration-white/40 transition-colors whitespace-nowrap shrink-0"
-            >
-              Prijsdalingen
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('winkels')}
-              className="py-2 hover:text-white hover:underline underline-offset-4 decoration-white/40 transition-colors whitespace-nowrap shrink-0"
-            >
-              Winkels
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCatOpen(false);
-                onNavigatePath('/blog');
-              }}
-              className="py-2 hover:text-white hover:underline underline-offset-4 decoration-white/40 transition-colors whitespace-nowrap shrink-0"
-            >
-              Koopgidsen
-            </button>
-
-            <span className="h-5 w-px bg-white/20" aria-hidden="true" />
-
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="inline-flex items-center gap-1.5 py-2 text-white/90 hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              <User className="h-4 w-4" />
-              <span className="max-w-[96px] truncate">
-                {userEmail ? userEmail.split('@')[0] : 'Inloggen'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenWishlist}
-              className="inline-flex items-center gap-2 rounded-lg bg-white/10 hover:bg-white/20 px-3.5 py-2 text-[13px] font-semibold text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              <Heart className={`h-4 w-4 ${wishlistCount > 0 ? 'fill-[#FF6600] text-[#FF6600]' : ''}`} />
-              <span className="tabular-nums">Mijn lijst ({wishlistCount})</span>
-            </button>
+                    <Icon className="h-4 w-4" strokeWidth={2} />
+                  </span>
+                  <span className={isActive ? 'text-[#FF8533] font-bold' : ''}>{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
-
-          <div className="flex xl:hidden items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenWishlist}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 px-3 py-2 text-[13px] font-semibold text-white whitespace-nowrap"
-              aria-label={`Mijn lijst, ${wishlistCount} items`}
-            >
-              <Heart className={`h-4 w-4 ${wishlistCount > 0 ? 'fill-[#FF6600] text-[#FF6600]' : ''}`} />
-              <span className="tabular-nums">{wishlistCount}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              className="inline-flex items-center justify-center rounded-lg bg-white/10 p-2 text-white hover:bg-white/20"
-              aria-label="Menu openen"
-              aria-expanded={mobileMenuOpen}
-            >
-              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-          </div>
         </div>
-
-        <div className="md:hidden px-4 pb-3">
-          <form onSubmit={handleSubmit} className="flex items-center rounded-lg bg-white p-1" role="search">
-            <Search className="ml-2.5 h-4 w-4 shrink-0 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Zoek product, merk of winkel..."
-              className="w-full bg-transparent px-2.5 py-2 text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0"
-            />
-            <button
-              type="submit"
-              className="shrink-0 rounded-md bg-[#FF6600] px-4 py-2 text-[13px] font-semibold text-white"
-            >
-              Zoeken
-            </button>
-          </form>
-        </div>
-
-        {mobileMenuOpen && (
-          <div className="xl:hidden border-t border-white/10 bg-[#072746] px-4 py-3 text-white">
-            <div className="flex flex-col gap-1 text-[14px] font-medium">
-              <button
-                type="button"
-                onClick={() => scrollToSection('categorieen')}
-                className="rounded-lg px-3 py-2.5 text-left hover:bg-white/10"
-              >
-                Categorieën
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToSection('prijsdalingen')}
-                className="rounded-lg px-3 py-2.5 text-left hover:bg-white/10"
-              >
-                Prijsdalingen
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToSection('winkels')}
-                className="rounded-lg px-3 py-2.5 text-left hover:bg-white/10"
-              >
-                Winkels
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onNavigatePath('/blog');
-                }}
-                className="rounded-lg px-3 py-2.5 text-left hover:bg-white/10"
-              >
-                Koopgidsen
-              </button>
-              <div className="my-1 border-t border-white/10" />
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenLogin();
-                }}
-                className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-white/10"
-              >
-                <User className="h-4 w-4" />
-                <span>{userEmail ? userEmail : 'Inloggen'}</span>
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </header>
   );
