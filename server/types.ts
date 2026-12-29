@@ -2,8 +2,12 @@ export type AffiliateNetwork = 'awin' | 'tradetracker' | 'daisycon' | 'manual' |
 export type AvailabilityStatus = 'in_stock' | 'limited' | 'out_of_stock' | 'preorder';
 export type ProductStatus = 'draft' | 'published' | 'archived';
 export type BlogStatus = 'draft' | 'published';
-export type RedirectEntityType = 'category' | 'product' | 'page' | 'blog';
+export type RedirectModule = 'comparison' | 'coupons';
+export type CouponDealType = 'code' | 'deal';
 
+// ==========================================
+// SHARED INFRASTRUCTURE (ADMIN + REDIRECTS)
+// ==========================================
 export interface AdminUserRecord {
   id: string;
   username: string;
@@ -13,7 +17,19 @@ export interface AdminUserRecord {
   updated_at: string;
 }
 
-export interface CategoryRecord {
+export interface SlugRedirectRecord {
+  id: string;
+  module: RedirectModule;
+  old_path: string;
+  new_path: string;
+  created_at: string;
+}
+
+// ==========================================
+// PART 1: PRICE COMPARISON (cmp_*)
+// Strictly NO links or FKs to cpn_* tables
+// ==========================================
+export interface CmpCategoryRecord {
   id: string;
   name_nl: string;
   slug: string;
@@ -27,7 +43,7 @@ export interface CategoryRecord {
   created_at: string;
 }
 
-export interface MerchantRecord {
+export interface CmpMerchantRecord {
   id: string;
   name: string;
   slug: string;
@@ -39,7 +55,7 @@ export interface MerchantRecord {
   created_at: string;
 }
 
-export interface ProductRecord {
+export interface CmpProductRecord {
   id: string;
   title_nl: string;
   slug: string;
@@ -62,7 +78,7 @@ export interface ProductRecord {
   updated_at: string;
 }
 
-export interface ProductOfferRecord {
+export interface CmpProductOfferRecord {
   id: string;
   product_id: string;
   merchant_id: string;
@@ -76,31 +92,12 @@ export interface ProductOfferRecord {
   last_synced_at: string;
 }
 
-export interface PriceHistoryRecord {
+export interface CmpPriceHistoryRecord {
   id: string;
   product_id: string;
   merchant_id: string;
   price_eur: number;
   recorded_at: string;
-}
-
-export interface CouponRecord {
-  id: string;
-  merchant_id: string;
-  title_nl: string;
-  description_nl: string;
-  code: string | null;
-  discount_label: string;
-  min_spend_eur: number | null;
-  affiliate_url: string;
-  category_id: string | null;
-  verified_at: string | null;
-  expires_at: string | null;
-  is_active: boolean;
-  used_count: number;
-  success_rate: number;
-  terms: string[];
-  created_at: string;
 }
 
 export interface ImportErrorRow {
@@ -109,7 +106,7 @@ export interface ImportErrorRow {
   raw_preview: string;
 }
 
-export interface ImportJobRecord {
+export interface CmpImportJobRecord {
   id: string;
   network_name: 'awin' | 'custom_csv';
   file_name: string;
@@ -124,7 +121,7 @@ export interface ImportJobRecord {
   created_at: string;
 }
 
-export interface CmsPageRecord {
+export interface CmpCmsPageRecord {
   id: string;
   title_nl: string;
   slug: string;
@@ -135,7 +132,7 @@ export interface CmsPageRecord {
   updated_at: string;
 }
 
-export interface BlogPostRecord {
+export interface CmpBlogPostRecord {
   id: string;
   title_nl: string;
   slug: string;
@@ -151,15 +148,7 @@ export interface BlogPostRecord {
   updated_at: string;
 }
 
-export interface SlugRedirectRecord {
-  id: string;
-  entity_type: RedirectEntityType;
-  old_slug: string;
-  new_slug: string;
-  created_at: string;
-}
-
-export interface AffiliateClickRecord {
+export interface CmpAffiliateClickRecord {
   id: string;
   offer_id: string;
   merchant_id: string;
@@ -167,17 +156,107 @@ export interface AffiliateClickRecord {
   clicked_at: string;
 }
 
-export interface DatabaseSchema {
+// ==========================================
+// PART 2: COUPONS / GUTSCHEINE (cpn_*)
+// Strictly NO links or FKs to cmp_* tables
+// ==========================================
+export interface CpnBrandRecord {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  website_url: string;
+  affiliate_url: string;
+  description: string;
+  meta_title: string;
+  meta_description: string;
+  is_featured: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CpnCategoryRecord {
+  id: string;
+  name: string;
+  slug: string;
+  parent_id: string | null;
+  description: string;
+  meta_title: string;
+  meta_description: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CpnDealRecord {
+  id: string;
+  brand_id: string;
+  category_ids: string[];
+  deal_type: CouponDealType;
+  title: string;
+  description: string;
+  code: string | null;
+  discount_badge: string;
+  min_spend_eur: number | null;
+  affiliate_url: string;
+  verified_at: string | null;
+  expires_at: string | null;
+  is_exclusive: boolean;
+  is_featured: boolean;
+  is_active: boolean;
+  priority: number;
+  click_count: number;
+  success_rate: number;
+  terms: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CpnPageRecord {
+  id: string;
+  title: string;
+  slug: string;
+  content_mdx_or_html: string;
+  meta_title: string;
+  meta_description: string;
+  is_published: boolean;
+  updated_at: string;
+}
+
+export interface CpnImportJobRecord {
+  id: string;
+  file_name: string;
+  total_rows: number;
+  inserted_count: number;
+  updated_count: number;
+  skipped_count: number;
+  error_count: number;
+  errors: ImportErrorRow[];
+  status: 'completed' | 'failed';
+  created_at: string;
+}
+
+export interface DualDatabaseSchema {
+  // Shared
   admin_users: AdminUserRecord[];
-  categories: CategoryRecord[];
-  merchants: MerchantRecord[];
-  products: ProductRecord[];
-  product_offers: ProductOfferRecord[];
-  price_history: PriceHistoryRecord[];
-  coupons: CouponRecord[];
-  import_jobs: ImportJobRecord[];
-  cms_pages: CmsPageRecord[];
-  blog_posts: BlogPostRecord[];
   slug_redirects: SlugRedirectRecord[];
-  affiliate_clicks: AffiliateClickRecord[];
+
+  // Module 1: Price Comparison (cmp_*)
+  cmp_categories: CmpCategoryRecord[];
+  cmp_merchants: CmpMerchantRecord[];
+  cmp_products: CmpProductRecord[];
+  cmp_product_offers: CmpProductOfferRecord[];
+  cmp_price_history: CmpPriceHistoryRecord[];
+  cmp_import_jobs: CmpImportJobRecord[];
+  cmp_cms_pages: CmpCmsPageRecord[];
+  cmp_blog_posts: CmpBlogPostRecord[];
+  cmp_affiliate_clicks: CmpAffiliateClickRecord[];
+
+  // Module 2: Coupons / Gutscheine (cpn_*)
+  cpn_brands: CpnBrandRecord[];
+  cpn_categories: CpnCategoryRecord[];
+  cpn_deals: CpnDealRecord[];
+  cpn_pages: CpnPageRecord[];
+  cpn_import_jobs: CpnImportJobRecord[];
 }

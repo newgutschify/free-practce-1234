@@ -93,7 +93,7 @@ export function CmsPagesManager({
       };
       if (editing) {
         const res = await apiRequest<{ redirectedFrom?: string | null }>(
-          `/api/admin/cms-pages/${editing.id}`,
+          `/api/admin/comparison/cms-pages/${editing.id}`,
           { method: 'PUT', body: JSON.stringify(payload) },
         );
         onToast(
@@ -102,7 +102,7 @@ export function CmsPagesManager({
             : 'CMS pagina opgeslagen.',
         );
       } else {
-        await apiRequest('/api/admin/cms-pages', { method: 'POST', body: JSON.stringify(payload) });
+        await apiRequest('/api/admin/comparison/cms-pages', { method: 'POST', body: JSON.stringify(payload) });
         onToast('Nieuwe CMS pagina aangemaakt.');
       }
       setFormOpen(false);
@@ -116,7 +116,7 @@ export function CmsPagesManager({
 
   const handleDelete = async (p: AdminCmsPage) => {
     try {
-      await apiRequest(`/api/admin/cms-pages/${p.id}`, { method: 'DELETE' });
+      await apiRequest(`/api/admin/comparison/cms-pages/${p.id}`, { method: 'DELETE' });
       onToast(`Pagina "${p.title_nl}" verwijderd.`);
       await onRefresh();
     } catch (err) {
@@ -320,7 +320,7 @@ export function BlogManager({
       };
       if (editing) {
         const res = await apiRequest<{ redirectedFrom?: string | null }>(
-          `/api/admin/blog-posts/${editing.id}`,
+          `/api/admin/comparison/blog-posts/${editing.id}`,
           { method: 'PUT', body: JSON.stringify(payload) },
         );
         onToast(
@@ -329,7 +329,7 @@ export function BlogManager({
             : 'Blogartikel opgeslagen.',
         );
       } else {
-        await apiRequest('/api/admin/blog-posts', { method: 'POST', body: JSON.stringify(payload) });
+        await apiRequest('/api/admin/comparison/blog-posts', { method: 'POST', body: JSON.stringify(payload) });
         onToast('Nieuw blogartikel aangemaakt.');
       }
       setFormOpen(false);
@@ -343,7 +343,7 @@ export function BlogManager({
 
   const handleDelete = async (post: AdminBlogPost) => {
     try {
-      await apiRequest(`/api/admin/blog-posts/${post.id}`, { method: 'DELETE' });
+      await apiRequest(`/api/admin/comparison/blog-posts/${post.id}`, { method: 'DELETE' });
       onToast(`Blog "${post.title_nl}" verwijderd.`);
       await onRefresh();
     } catch (err) {

@@ -16,6 +16,7 @@ interface HeaderProps {
   onSearchChange: (value: string) => void;
   onSearchSubmit: () => void;
   onSelectCategory: (category: CategoryId) => void;
+  onNavigatePath: (path: string) => void;
   onOpenWishlist: () => void;
   onOpenLogin: () => void;
   onResetHome: () => void;
@@ -35,13 +36,11 @@ export function BrandLogo() {
         aria-hidden="true"
         className="shrink-0"
       >
-        {/* Sleek orange price tag */}
         <path
           d="M6.5 9.5C6.5 7.843 7.843 6.5 9.5 6.5H17.8C18.596 6.5 19.359 6.816 19.921 7.379L29.121 16.579C30.293 17.75 30.293 19.65 29.121 20.821L20.821 29.121C19.65 30.293 17.75 30.293 16.579 29.121L7.379 19.921C6.816 19.359 6.5 18.596 6.5 17.8V9.5Z"
           fill="#FF6600"
         />
         <circle cx="12.5" cy="12.5" r="2.2" fill="#0A3761" />
-        {/* Fresh meadow green leaf overlapping */}
         <path
           d="M17 24.5C17 19.5 21.5 15.5 27.5 15.5C27.5 21.5 23.5 25.5 18.5 25.5C17.8 25.5 17.2 25.1 17 24.5Z"
           fill="#10B981"
@@ -70,6 +69,7 @@ export function Header({
   onSearchChange,
   onSearchSubmit,
   onSelectCategory,
+  onNavigatePath,
   onOpenWishlist,
   onOpenLogin,
   onResetHome,
@@ -98,15 +98,15 @@ export function Header({
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
     setCatOpen(false);
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    onNavigatePath('/');
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   };
 
   return (
     <header className="sticky top-0 z-40 w-full shadow-sm">
-      {/* Top micro utility bar */}
       <div className="bg-[#072746] text-slate-200 border-b border-white/10">
         <div className="mx-auto flex max-w-[1360px] items-center justify-center px-4 sm:px-6 h-8 text-[12px] font-medium overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-4 sm:gap-6 whitespace-nowrap">
@@ -119,7 +119,7 @@ export function Header({
             </span>
             <span className="hidden sm:inline-flex items-center gap-1.5">
               <Check className="h-3.5 w-3.5 text-[#10B981]" strokeWidth={2.5} />
-              <span>100% Geverifieerde kortingscodes</span>
+              <span>Transparante 90-dagen prijshistorie</span>
             </span>
             <span aria-hidden="true" className="hidden md:inline text-white/25">
               ·
@@ -132,10 +132,8 @@ export function Header({
         </div>
       </div>
 
-      {/* Main navigation bar */}
       <div className="bg-[#0A3761]">
         <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-4 lg:gap-6 px-4 sm:px-6 h-[72px]">
-          {/* Brand Logo */}
           <button
             type="button"
             onClick={onResetHome}
@@ -145,7 +143,6 @@ export function Header({
             <BrandLogo />
           </button>
 
-          {/* Prominent Centered Search Bar (Desktop) */}
           <form
             onSubmit={handleSubmit}
             className="hidden md:flex flex-1 max-w-[540px] items-center rounded-lg bg-white p-1 shadow-sm focus-within:ring-2 focus-within:ring-[#FF6600]/60 transition-shadow"
@@ -178,7 +175,6 @@ export function Header({
             </button>
           </form>
 
-          {/* Right Navigation Links (Desktop) */}
           <nav className="hidden xl:flex items-center gap-5 text-[13.5px] font-medium text-white/90 shrink-0">
             <div ref={dropdownRef} className="relative">
               <button
@@ -229,13 +225,6 @@ export function Header({
 
             <button
               type="button"
-              onClick={() => scrollToSection('kortingscodes')}
-              className="py-2 hover:text-white hover:underline underline-offset-4 decoration-white/40 transition-colors whitespace-nowrap shrink-0"
-            >
-              Kortingscodes
-            </button>
-            <button
-              type="button"
               onClick={() => scrollToSection('prijsdalingen')}
               className="py-2 hover:text-white hover:underline underline-offset-4 decoration-white/40 transition-colors whitespace-nowrap shrink-0"
             >
@@ -247,6 +236,16 @@ export function Header({
               className="py-2 hover:text-white hover:underline underline-offset-4 decoration-white/40 transition-colors whitespace-nowrap shrink-0"
             >
               Winkels
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCatOpen(false);
+                onNavigatePath('/blog');
+              }}
+              className="py-2 hover:text-white hover:underline underline-offset-4 decoration-white/40 transition-colors whitespace-nowrap shrink-0"
+            >
+              Koopgidsen
             </button>
 
             <span className="h-5 w-px bg-white/20" aria-hidden="true" />
@@ -272,7 +271,6 @@ export function Header({
             </button>
           </nav>
 
-          {/* Compact actions (Tablet / Mobile) */}
           <div className="flex xl:hidden items-center gap-2 shrink-0">
             <button
               type="button"
@@ -295,13 +293,8 @@ export function Header({
           </div>
         </div>
 
-        {/* Mobile Search Bar */}
         <div className="md:hidden px-4 pb-3">
-          <form
-            onSubmit={handleSubmit}
-            className="flex items-center rounded-lg bg-white p-1"
-            role="search"
-          >
+          <form onSubmit={handleSubmit} className="flex items-center rounded-lg bg-white p-1" role="search">
             <Search className="ml-2.5 h-4 w-4 shrink-0 text-slate-400" />
             <input
               type="text"
@@ -319,7 +312,6 @@ export function Header({
           </form>
         </div>
 
-        {/* Tablet/Mobile dropdown nav */}
         {mobileMenuOpen && (
           <div className="xl:hidden border-t border-white/10 bg-[#072746] px-4 py-3 text-white">
             <div className="flex flex-col gap-1 text-[14px] font-medium">
@@ -339,17 +331,20 @@ export function Header({
               </button>
               <button
                 type="button"
-                onClick={() => scrollToSection('kortingscodes')}
-                className="rounded-lg px-3 py-2.5 text-left hover:bg-white/10"
-              >
-                Kortingscodes
-              </button>
-              <button
-                type="button"
                 onClick={() => scrollToSection('winkels')}
                 className="rounded-lg px-3 py-2.5 text-left hover:bg-white/10"
               >
                 Winkels
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onNavigatePath('/blog');
+                }}
+                className="rounded-lg px-3 py-2.5 text-left hover:bg-white/10"
+              >
+                Koopgidsen
               </button>
               <div className="my-1 border-t border-white/10" />
               <button

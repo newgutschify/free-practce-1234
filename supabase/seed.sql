@@ -1,31 +1,53 @@
--- HuisTuinVergelijk.nl — Idempotent Dutch Home & Garden Seed Data
--- Run after 0001_initial_schema.sql. Seed admin credentials via supabase/seed-admin.ts.
+-- ============================================================================
+-- DUAL-MODULE SEED DATA (Idempotent)
+-- ZERO foreign keys between cmp_* (Comparison) and cpn_* (Gutscheine)
+-- Admin account is seeded strictly via `npx tsx supabase/seed-admin.ts` using env vars
+-- ============================================================================
 
-INSERT INTO public.categories (name_nl, slug, description_nl, icon_name, meta_title, meta_description, sort_order, is_active) VALUES
-  ('Tuinmeubelen', 'tuinmeubelen', 'Loungesets, tuinstoelen en eettafels voor elk terras.', 'Armchair', 'Tuinmeubelen vergelijken | HuisTuinVergelijk.nl', 'Vergelijk actuele prijzen van tuinmeubelen en loungesets.', 1, TRUE),
-  ('Grasmaaiers & Gereedschap', 'grasmaaiers-gereedschap', 'Robotmaaiers, grasmaaiers en snoeigereedschap.', 'Scissors', 'Grasmaaiers vergelijken | HuisTuinVergelijk.nl', 'Vind de laagste prijs voor robotmaaiers en tuingereedschap.', 2, TRUE),
-  ('Barbecues & Buiten', 'barbecues-buiten', 'Houtskool, gas- en kamado barbecues.', 'Flame', 'Barbecues vergelijken | HuisTuinVergelijk.nl', 'Vergelijk Weber en kamado barbecues bij Nederlandse shops.', 3, TRUE),
-  ('Wonen & Meubels', 'wonen-meubels', 'Banken, kasten en woonaccessoires.', 'Sofa', 'Wonen & Meubels | HuisTuinVergelijk.nl', 'Bespaar op binnenmeubels van Nederlandse woonwinkels.', 4, TRUE),
-  ('Verlichting', 'verlichting', 'Binnen- en slimme buitenverlichting.', 'Lamp', 'Tuinverlichting & lampen | HuisTuinVergelijk.nl', 'Vergelijk Philips Hue en tuinverlichting.', 5, TRUE),
-  ('Smart Home & Energie', 'smart-home-energie', 'Thermostaten, sensoren en zonne-energie.', 'Cpu', 'Smart Home vergelijken | HuisTuinVergelijk.nl', 'Slimmer wonen tegen de laagste prijs.', 6, TRUE),
-  ('Keuken & Huishouden', 'keuken-huishouden', 'Koffie, koken en huishoudelijke apparaten.', 'UtensilsCrossed', 'Keuken & Huishouden | HuisTuinVergelijk.nl', 'Vergelijk keukenapparatuur en bespaar.', 7, TRUE),
-  ('Klus & Bouwmarkt', 'klus-bouwmarkt', 'Hogedrukreinigers, boormachines en verf.', 'Hammer', 'Klus & Bouwmarkt | HuisTuinVergelijk.nl', 'Vergelijk bouwmarktdeals van Praxis, Gamma en Hornbach.', 8, TRUE)
-ON CONFLICT (slug) DO NOTHING;
+-- PART 1: PRICE COMPARISON (cmp_*)
+insert into public.cmp_categories (name_nl, slug, description_nl, icon_name, sort_order) values
+  ('Tuinmeubelen', 'tuinmeubelen', 'Loungesets, tuinstoelen, parasols en tuintafels.', 'Armchair', 1),
+  ('Grasmaaiers & Gereedschap', 'grasmaaiers-gereedschap', 'Robotmaaiers, grasmaaiers en tuingereedschap.', 'Scissors', 2),
+  ('Barbecues & Buiten', 'barbecues-buiten', 'Houtskool-, gasbarbecues en kamado grills.', 'Flame', 3),
+  ('Wonen & Meubels', 'wonen-meubels', 'Banken, kasten en woonaccessoires.', 'Sofa', 4),
+  ('Verlichting', 'verlichting', 'Slimme tuinverlichting en buitenlampen.', 'Lamp', 5),
+  ('Klus & Bouwmarkt', 'klus-bouwmarkt', 'Hogedrukreinigers en accugereedschap.', 'Hammer', 6)
+on conflict (slug) do nothing;
 
-INSERT INTO public.merchants (name, slug, affiliate_network, is_trusted_nl) VALUES
-  ('Bol.com', 'bol', 'awin', TRUE),
-  ('Coolblue', 'coolblue', 'awin', TRUE),
-  ('Praxis', 'praxis', 'tradetracker', TRUE),
-  ('Hornbach', 'hornbach', 'awin', TRUE),
-  ('Gamma', 'gamma', 'daisycon', TRUE),
-  ('Karwei', 'karwei', 'daisycon', TRUE),
-  ('FonQ', 'fonq', 'awin', TRUE),
-  ('Leen Bakker', 'leenbakker', 'tradetracker', TRUE)
-ON CONFLICT (slug) DO NOTHING;
+insert into public.cmp_merchants (name, slug, affiliate_network, default_tracking_params, is_trusted_nl, rating) values
+  ('Bol.com', 'bol', 'awin', 'utm_source=htv', true, 4.8),
+  ('Coolblue', 'coolblue', 'awin', 'utm_source=htv', true, 4.9),
+  ('Praxis', 'praxis', 'tradetracker', 'utm_source=htv', true, 4.5),
+  ('Hornbach', 'hornbach', 'awin', 'utm_source=htv', true, 4.7),
+  ('Gamma', 'gamma', 'daisycon', 'utm_source=htv', true, 4.4),
+  ('Karwei', 'karwei', 'daisycon', 'utm_source=htv', true, 4.5),
+  ('FonQ', 'fonq', 'awin', 'utm_source=htv', true, 4.6),
+  ('Leen Bakker', 'leenbakker', 'tradetracker', 'utm_source=htv', true, 4.3)
+on conflict (slug) do nothing;
 
-INSERT INTO public.cms_pages (title_nl, slug, content_mdx_or_html, meta_title, meta_description, is_published) VALUES
-  ('Over ons', 'over-ons', E'## Onafhankelijk vergelijken voor Huis & Tuin\n\nHuisTuinVergelijk.nl helpt Nederlandse huishoudens dagelijks besparen op tuinmeubelen, gereedschap, barbecues en wonen.', 'Over ons | HuisTuinVergelijk.nl', 'Lees meer over onze missie en onafhankelijke prijsvergelijking.', TRUE),
-  ('Hoe wij vergelijken', 'hoe-wij-vergelijken', E'## Transparante rangschikking op totaalprijs\n\nWij rangschikken aanbiedingen op basis van productprijs plus verzendkosten.', 'Hoe wij vergelijken | HuisTuinVergelijk.nl', 'Ontdek hoe wij prijzen en kortingscodes controleren.', TRUE),
-  ('Privacybeleid', 'privacybeleid', E'## Jouw privacy staat voorop\n\nWij verkopen geen persoonsgegevens aan derden.', 'Privacybeleid | HuisTuinVergelijk.nl', 'Lees ons privacybeleid.', TRUE),
-  ('Affiliate disclosure', 'affiliate-disclosure', E'## Hoe wij gratis blijven\n\nBij een aankoop via een partnerlink ontvangen wij mogelijk een kleine vergoeding zonder extra kosten voor jou.', 'Affiliate disclosure | HuisTuinVergelijk.nl', 'Transparantie over affiliate links.', TRUE)
-ON CONFLICT (slug) DO NOTHING;
+insert into public.cmp_cms_pages (title_nl, slug, content_mdx_or_html, meta_title, meta_description, is_published) values
+  ('Over ons', 'over-ons', '## Onafhankelijk vergelijken voor Huis & Tuin\n\nWij vergelijken dagelijks prijzen van erkende winkels.', 'Over ons | HuisTuinVergelijk.nl', 'Onafhankelijke prijsvergelijking voor Huis & Tuin.', true),
+  ('Privacybeleid', 'privacybeleid', '## Jouw privacy staat voorop\n\nWij verkopen geen persoonsgegevens.', 'Privacybeleid | HuisTuinVergelijk.nl', 'Privacyverklaring.', true)
+on conflict (slug) do nothing;
+
+-- PART 2: STANDALONE COUPONS / GUTSCHEINE (cpn_*)
+insert into public.cpn_brands (name, slug, website_url, affiliate_url, description, meta_title, is_featured, is_active) values
+  ('Bol.com', 'bol-com', 'https://www.bol.com', 'https://www.bol.com', 'Aktuelle Gutscheine und Deals für Haus & Garten.', 'Bol.com Gutscheine', true, true),
+  ('Coolblue', 'coolblue', 'https://www.coolblue.nl', 'https://www.coolblue.nl', 'Geprüfte Rabatte auf Haushalts- & Gartengeräte.', 'Coolblue Gutscheine', true, true),
+  ('Praxis', 'praxis', 'https://www.praxis.nl', 'https://www.praxis.nl', 'Baumarkt-Rabattcodes für jedes Projekt.', 'Praxis Gutscheine', true, true),
+  ('Hornbach', 'hornbach', 'https://www.hornbach.nl', 'https://www.hornbach.nl', 'Garten- und Werkzeug-Deals.', 'Hornbach Gutscheine', true, true),
+  ('Gamma', 'gamma', 'https://www.gamma.nl', 'https://www.gamma.nl', 'Aktionscodes für Heimwerker.', 'Gamma Gutscheine', true, true),
+  ('Karwei', 'karwei', 'https://www.karwei.nl', 'https://www.karwei.nl', 'Wohnen, Licht und Fensterdekoration günstiger.', 'Karwei Gutscheine', true, true)
+on conflict (slug) do nothing;
+
+insert into public.cpn_categories (name, slug, description, sort_order) values
+  ('Haus & Garten', 'haus-und-garten', 'Gutscheine für Gartenmöbel, Grillen & Terrasse.', 1),
+  ('Baumarkt & Werkzeug', 'baumarkt-werkzeug', 'Rabattcodes für Baumärkte & Heimwerker.', 2),
+  ('Elektronik & Smart Home', 'elektronik-smart-home', 'Deals für Haushaltsgeräte & Mähroboter.', 3),
+  ('Möbel & Wohnen', 'moebel-wohnen', 'Coupons für Möbel & Wohnaccessoires.', 4)
+on conflict (slug) do nothing;
+
+insert into public.cpn_pages (title, slug, content_mdx_or_html, meta_title, is_published) values
+  ('Über uns', 'ueber-uns', '## Unabhängige Gutschein-Redaktion\n\nWir prüfen täglich Rabattcodes und Deals.', 'Über uns | GutscheinPortal', true),
+  ('Datenschutz', 'datenschutz', '## Datenschutzhinweise\n\nDatensparsam und sicher.', 'Datenschutz | GutscheinPortal', true)
+on conflict (slug) do nothing;

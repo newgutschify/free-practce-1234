@@ -5,7 +5,9 @@ const safeUrlSchema = z
   .string()
   .trim()
   .max(2000)
-  .refine((val) => isSafeHttpUrl(val), { message: 'Ongeldige URL (gebruik https:// of relatief pad).' });
+  .refine((val) => isSafeHttpUrl(val), {
+    message: 'Ongeldige URL (gebruik https:// of relatief pad).',
+  });
 
 const optionalSafeUrlSchema = z
   .string()
@@ -22,6 +24,9 @@ const slugSchema = z
   .max(180)
   .regex(/^[a-z0-9-]+$/, 'Slug mag alleen kleine letters, cijfers en streepjes bevatten.');
 
+// ==========================================
+// SHARED AUTH SCHEMAS
+// ==========================================
 export const loginSchema = z.object({
   username: z.string().trim().min(2).max(64),
   password: z.string().min(4).max(200),
@@ -37,7 +42,10 @@ export const changePasswordSchema = z.object({
   newPassword: z.string().min(8, 'Nieuw wachtwoord moet minimaal 8 tekens zijn.').max(200),
 });
 
-export const categorySchema = z.object({
+// ==========================================
+// PART 1: PRICE COMPARISON (cmp_*)
+// ==========================================
+export const cmpCategorySchema = z.object({
   name_nl: z.string().trim().min(2).max(120),
   slug: slugSchema.optional(),
   parent_id: z.string().trim().max(128).nullable().optional(),
@@ -49,7 +57,7 @@ export const categorySchema = z.object({
   is_active: z.boolean().default(true),
 });
 
-export const offerInputSchema = z.object({
+export const cmpOfferInputSchema = z.object({
   id: z.string().trim().max(128).optional(),
   merchant_id: z.string().trim().min(1).max(128),
   external_product_id: z.string().trim().max(128).nullable().optional(),
@@ -61,7 +69,7 @@ export const offerInputSchema = z.object({
   affiliate_url: safeUrlSchema,
 });
 
-export const productSchema = z.object({
+export const cmpProductSchema = z.object({
   title_nl: z.string().trim().min(2).max(240),
   slug: slugSchema.optional(),
   brand: z.string().trim().max(100).default(''),
@@ -78,10 +86,10 @@ export const productSchema = z.object({
   review_count: z.coerce.number().int().min(0).max(1_000_000).default(0),
   is_featured: z.boolean().default(false),
   status: z.enum(['draft', 'published', 'archived']).default('published'),
-  offers: z.array(offerInputSchema).max(50).optional(),
+  offers: z.array(cmpOfferInputSchema).max(50).optional(),
 });
 
-export const merchantSchema = z.object({
+export const cmpMerchantSchema = z.object({
   name: z.string().trim().min(1).max(120),
   slug: slugSchema.optional(),
   logo_url: optionalSafeUrlSchema,
@@ -91,21 +99,7 @@ export const merchantSchema = z.object({
   rating: z.coerce.number().min(0).max(5).default(4.5),
 });
 
-export const couponSchema = z.object({
-  merchant_id: z.string().trim().min(1).max(128),
-  title_nl: z.string().trim().min(2).max(240),
-  description_nl: z.string().trim().max(600).default(''),
-  code: z.string().trim().max(64).nullable().optional(),
-  discount_label: z.string().trim().min(1).max(64),
-  min_spend_eur: z.coerce.number().min(0).max(100_000).nullable().optional(),
-  affiliate_url: safeUrlSchema,
-  category_id: z.string().trim().max(128).nullable().optional(),
-  expires_at: z.string().trim().max(64).nullable().optional(),
-  is_active: z.boolean().default(true),
-  terms: z.array(z.string().trim().max(300)).max(10).default([]),
-});
-
-export const cmsPageSchema = z.object({
+export const cmpCmsPageSchema = z.object({
   title_nl: z.string().trim().min(2).max(200),
   slug: slugSchema.optional(),
   content_mdx_or_html: z.string().max(60_000).default(''),
@@ -114,7 +108,7 @@ export const cmsPageSchema = z.object({
   is_published: z.boolean().default(true),
 });
 
-export const blogPostSchema = z.object({
+export const cmpBlogPostSchema = z.object({
   title_nl: z.string().trim().min(2).max(240),
   slug: slugSchema.optional(),
   excerpt_nl: z.string().trim().max(600).default(''),
@@ -127,11 +121,73 @@ export const blogPostSchema = z.object({
   status: z.enum(['draft', 'published']).default('draft'),
 });
 
-export const csvImportCommitSchema = z.object({
+export const cmpCsvImportCommitSchema = z.object({
   network_name: z.enum(['awin', 'custom_csv']).default('awin'),
   file_name: z.string().trim().min(1).max(255),
   target_category_id: z.string().trim().min(1).max(128),
   conflict_mode: z.enum(['update', 'skip']).default('update'),
   mapping: z.record(z.string(), z.string()),
   rows: z.array(z.record(z.string(), z.string())).min(1).max(10_000),
+});
+
+// ==========================================
+// PART 2: COUPONS / GUTSCHEINE (cpn_*)
+// ==========================================
+export const cpnBrandSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  slug: slugSchema.optional(),
+  logo_url: optionalSafeUrlSchema,
+  website_url: safeUrlSchema,
+  affiliate_url: safeUrlSchema,
+  description: z.string().trim().max(1200).default(''),
+  meta_title: z.string().trim().max(160).default(''),
+  meta_description: z.string().trim().max(320).default(''),
+  is_featured: z.boolean().default(false),
+  is_active: z.boolean().default(true),
+});
+
+export const cpnCategorySchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  slug: slugSchema.optional(),
+  parent_id: z.string().trim().max(128).nullable().optional(),
+  description: z.string().trim().max(1000).default(''),
+  meta_title: z.string().trim().max(160).default(''),
+  meta_description: z.string().trim().max(320).default(''),
+  sort_order: z.coerce.number().int().min(0).max(9999).default(0),
+  is_active: z.boolean().default(true),
+});
+
+export const cpnDealSchema = z.object({
+  brand_id: z.string().trim().min(1).max(128),
+  category_ids: z.array(z.string().trim().min(1).max(128)).max(10).default([]),
+  deal_type: z.enum(['code', 'deal']).default('code'),
+  title: z.string().trim().min(2).max(240),
+  description: z.string().trim().max(800).default(''),
+  code: z.string().trim().max(64).nullable().optional(),
+  discount_badge: z.string().trim().min(1).max(64),
+  min_spend_eur: z.coerce.number().min(0).max(100_000).nullable().optional(),
+  affiliate_url: safeUrlSchema,
+  verified: z.boolean().optional(),
+  expires_at: z.string().trim().max(64).nullable().optional(),
+  is_exclusive: z.boolean().default(false),
+  is_featured: z.boolean().default(false),
+  is_active: z.boolean().default(true),
+  priority: z.coerce.number().int().min(0).max(9999).default(10),
+  terms: z.array(z.string().trim().max(300)).max(10).default([]),
+});
+
+export const cpnPageSchema = z.object({
+  title: z.string().trim().min(2).max(200),
+  slug: slugSchema.optional(),
+  content_mdx_or_html: z.string().max(60_000).default(''),
+  meta_title: z.string().trim().max(160).default(''),
+  meta_description: z.string().trim().max(320).default(''),
+  is_published: z.boolean().default(true),
+});
+
+export const cpnCsvImportCommitSchema = z.object({
+  file_name: z.string().trim().min(1).max(255),
+  conflict_mode: z.enum(['update', 'skip']).default('update'),
+  mapping: z.record(z.string(), z.string()),
+  rows: z.array(z.record(z.string(), z.string())).min(1).max(5_000),
 });

@@ -2,10 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hashPassword, slugifyNl } from './security.ts';
-import type { DatabaseSchema, RedirectEntityType } from './types.ts';
+import type { DualDatabaseSchema, RedirectModule } from './types.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_FILE = path.resolve(DATA_DIR, 'htv-store.json');
+const STORE_FILE = path.resolve(DATA_DIR, 'htv-dual-store.json');
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 
 function ensureDirs(): void {
@@ -21,7 +21,7 @@ function daysAgoIso(days: number): string {
   return new Date(Date.now() - days * 86400_000).toISOString();
 }
 
-function createInitialSeed(): DatabaseSchema {
+function createInitialSeed(): DualDatabaseSchema {
   const adminUsers = [];
   if (process.env.ADMIN_PASSWORD) {
     adminUsers.push({
@@ -36,7 +36,27 @@ function createInitialSeed(): DatabaseSchema {
 
   return {
     admin_users: adminUsers,
-    categories: [
+    slug_redirects: [
+      {
+        id: 'redir-cmp-1',
+        module: 'comparison',
+        old_path: '/category/tuin-loungesets',
+        new_path: '/category/tuinmeubelen',
+        created_at: daysAgoIso(14),
+      },
+      {
+        id: 'redir-cpn-1',
+        module: 'coupons',
+        old_path: '/gutscheine/brands/bol-nl',
+        new_path: '/gutscheine/brands/bol-com',
+        created_at: daysAgoIso(10),
+      },
+    ],
+
+    // ==========================================
+    // MODULE 1: PRICE COMPARISON (cmp_*)
+    // ==========================================
+    cmp_categories: [
       {
         id: 'cat-tuinmeubelen',
         name_nl: 'Tuinmeubelen',
@@ -45,7 +65,7 @@ function createInitialSeed(): DatabaseSchema {
         description_nl: 'Loungesets, tuinstoelen, parasols en tuintafels voor elk Nederlands terras.',
         icon_name: 'Armchair',
         meta_title: 'Tuinmeubelen vergelijken | HuisTuinVergelijk.nl',
-        meta_description: 'Vergelijk realtime prijzen van tuinmeubelen en loungesets bij top webshops.',
+        meta_description: 'Vergelijk actuele prijzen van tuinmeubelen en loungesets bij erkende webshops.',
         sort_order: 1,
         is_active: true,
         created_at: daysAgoIso(60),
@@ -159,7 +179,7 @@ function createInitialSeed(): DatabaseSchema {
         name_nl: 'Klus & Bouwmarkt',
         slug: 'klus-bouwmarkt',
         parent_id: null,
-        description_nl: 'Hogedrukreinigers, accugereedschap en bouwmarktdeals.',
+        description_nl: 'Hogedrukreinigers, accugereedschap en bouwmarktprijzen.',
         icon_name: 'Hammer',
         meta_title: 'Klus & Bouwmarkt | HuisTuinVergelijk.nl',
         meta_description: 'Vergelijk Praxis, Hornbach, Gamma en Karwei op totaalprijs.',
@@ -168,7 +188,7 @@ function createInitialSeed(): DatabaseSchema {
         created_at: daysAgoIso(60),
       },
     ],
-    merchants: [
+    cmp_merchants: [
       { id: 'bol', name: 'Bol.com', slug: 'bol', logo_url: null, affiliate_network: 'awin', default_tracking_params: 'utm_source=htv', is_trusted_nl: true, rating: 4.8, created_at: daysAgoIso(90) },
       { id: 'coolblue', name: 'Coolblue', slug: 'coolblue', logo_url: null, affiliate_network: 'awin', default_tracking_params: 'utm_source=htv', is_trusted_nl: true, rating: 4.9, created_at: daysAgoIso(90) },
       { id: 'praxis', name: 'Praxis', slug: 'praxis', logo_url: null, affiliate_network: 'tradetracker', default_tracking_params: 'utm_source=htv', is_trusted_nl: true, rating: 4.5, created_at: daysAgoIso(90) },
@@ -178,7 +198,7 @@ function createInitialSeed(): DatabaseSchema {
       { id: 'fonq', name: 'FonQ', slug: 'fonq', logo_url: null, affiliate_network: 'awin', default_tracking_params: 'utm_source=htv', is_trusted_nl: true, rating: 4.6, created_at: daysAgoIso(90) },
       { id: 'leenbakker', name: 'Leen Bakker', slug: 'leenbakker', logo_url: null, affiliate_network: 'tradetracker', default_tracking_params: 'utm_source=htv', is_trusted_nl: true, rating: 4.3, created_at: daysAgoIso(90) },
     ],
-    products: [
+    cmp_products: [
       {
         id: 'bosch-indego-s500',
         title_nl: 'Bosch Indego S+ 500 Robotmaaier',
@@ -290,7 +310,7 @@ function createInitialSeed(): DatabaseSchema {
         updated_at: nowIso(),
       },
     ],
-    product_offers: [
+    cmp_product_offers: [
       { id: 'off-bosch-bol', product_id: 'bosch-indego-s500', merchant_id: 'bol', external_product_id: 'AW-B500-BOL', price_eur: 549, old_price_eur: 729, shipping_cost_eur: 0, availability_status: 'in_stock', delivery_text: 'Morgen in huis', affiliate_url: 'https://www.bol.com', last_synced_at: nowIso() },
       { id: 'off-bosch-cb', product_id: 'bosch-indego-s500', merchant_id: 'coolblue', external_product_id: 'AW-B500-CB', price_eur: 559, old_price_eur: 729, shipping_cost_eur: 0, availability_status: 'in_stock', delivery_text: 'Voor 23:59 besteld, morgen gratis bezorgd', affiliate_url: 'https://www.coolblue.nl', last_synced_at: nowIso() },
       { id: 'off-bosch-pr', product_id: 'bosch-indego-s500', merchant_id: 'praxis', external_product_id: 'TT-B500-PR', price_eur: 589, old_price_eur: 699, shipping_cost_eur: 0, availability_status: 'in_stock', delivery_text: 'Levertijd 1–2 werkdagen', affiliate_url: 'https://www.praxis.nl', last_synced_at: nowIso() },
@@ -307,7 +327,7 @@ function createInitialSeed(): DatabaseSchema {
       { id: 'off-hue-cb', product_id: 'philips-hue-calla-set', merchant_id: 'coolblue', external_product_id: 'AW-HUE-CB', price_eur: 189, old_price_eur: 249, shipping_cost_eur: 0, availability_status: 'in_stock', delivery_text: 'Morgen gratis bezorgd', affiliate_url: 'https://www.coolblue.nl', last_synced_at: nowIso() },
       { id: 'off-hue-bol', product_id: 'philips-hue-calla-set', merchant_id: 'bol', external_product_id: 'AW-HUE-BOL', price_eur: 194, old_price_eur: 249, shipping_cost_eur: 0, availability_status: 'in_stock', delivery_text: 'Morgen in huis', affiliate_url: 'https://www.bol.com', last_synced_at: nowIso() },
     ],
-    price_history: [
+    cmp_price_history: [
       ...[729, 719, 699, 689, 675, 649, 629, 599, 579, 565, 549].map((price, idx) => ({
         id: `ph-bosch-${idx}`,
         product_id: 'bosch-indego-s500',
@@ -344,81 +364,7 @@ function createInitialSeed(): DatabaseSchema {
         recorded_at: daysAgoIso((10 - idx) * 8),
       })),
     ],
-    coupons: [
-      {
-        id: 'bol-tuin-10',
-        merchant_id: 'bol',
-        title_nl: '10% extra korting op alle tuinmeubelen',
-        description_nl: 'Geldig op loungesets, tuinstoelen, parasols en tuintafels van geselecteerde topmerken.',
-        code: 'TUINZOMER10',
-        discount_label: '10% KORTING',
-        min_spend_eur: 150,
-        affiliate_url: 'https://www.bol.com',
-        category_id: 'cat-tuinmeubelen',
-        verified_at: nowIso(),
-        expires_at: '2027-08-31',
-        is_active: true,
-        used_count: 1428,
-        success_rate: 98,
-        terms: ['Geldig op deelnemende tuinmeubelen verkocht door Bol.com.', 'Niet combineerbaar met andere kortingscodes.'],
-        created_at: daysAgoIso(14),
-      },
-      {
-        id: 'praxis-20-euro',
-        merchant_id: 'praxis',
-        title_nl: '€20,- korting bij besteding vanaf €100',
-        description_nl: 'Exclusieve bouwmarkt-voucher voor klusbenodigdheden, verf, laminaat en tuinhout.',
-        code: 'PRAXIS20HTV',
-        discount_label: '€20,- VOORDEEL',
-        min_spend_eur: 100,
-        affiliate_url: 'https://www.praxis.nl',
-        category_id: 'cat-klus',
-        verified_at: nowIso(),
-        expires_at: '2027-09-15',
-        is_active: true,
-        used_count: 984,
-        success_rate: 96,
-        terms: ['Enkel geldig op online bestellingen via Praxis.nl.', 'Uitgezonderd cadeaubonnen.'],
-        created_at: daysAgoIso(12),
-      },
-      {
-        id: 'hornbach-15-tuin',
-        merchant_id: 'hornbach',
-        title_nl: '15% korting op tuingereedschap & bewatering',
-        description_nl: 'Bespaar direct op tuinslangen, sproeisystemen, snoeischaren en accugereedschap.',
-        code: 'HORNBACH15G',
-        discount_label: '15% KORTING',
-        min_spend_eur: null,
-        affiliate_url: 'https://www.hornbach.nl',
-        category_id: 'cat-grasmaaiers',
-        verified_at: nowIso(),
-        expires_at: '2027-09-30',
-        is_active: true,
-        used_count: 642,
-        success_rate: 95,
-        terms: ['Geldig op het gehele bewaterings- en handgereedschap assortiment.'],
-        created_at: daysAgoIso(8),
-      },
-      {
-        id: 'coolblue-robot-150',
-        merchant_id: 'coolblue',
-        title_nl: 'Tot €150 korting op geselecteerde robotmaaiers',
-        description_nl: 'Geen code nodig: de korting wordt automatisch verrekend op Bosch, Gardena en Worx.',
-        code: null,
-        discount_label: 'TOT €150,-',
-        min_spend_eur: null,
-        affiliate_url: 'https://www.coolblue.nl',
-        category_id: 'cat-grasmaaiers',
-        verified_at: nowIso(),
-        expires_at: null,
-        is_active: true,
-        used_count: 2105,
-        success_rate: 99,
-        terms: ['Directe kassakorting zonder aparte actiecode.', 'Inclusief gratis bezorging morgen.'],
-        created_at: daysAgoIso(5),
-      },
-    ],
-    import_jobs: [
+    cmp_import_jobs: [
       {
         id: 'job-seed-1',
         network_name: 'awin',
@@ -445,13 +391,13 @@ function createInitialSeed(): DatabaseSchema {
         created_at: daysAgoIso(2),
       },
     ],
-    cms_pages: [
+    cmp_cms_pages: [
       {
         id: 'page-over-ons',
         title_nl: 'Over ons',
         slug: 'over-ons',
         content_mdx_or_html:
-          '## Onafhankelijk vergelijken voor Huis & Tuin\n\nHuisTuinVergelijk.nl helpt Nederlandse huishoudens elke dag besparen op tuinmeubelen, robotmaaiers, barbecues en klusgereedschap.\n\n### Onze missie\nWij combineren actuele prijzen van ruim 150 Nederlandse bouwmarkten en webshops met handmatig gecontroleerde kortingscodes. Zo betaal je nooit meer te veel.',
+          '## Onafhankelijk vergelijken voor Huis & Tuin\n\nHuisTuinVergelijk.nl helpt Nederlandse huishoudens elke dag de laagste prijs te vinden voor tuinmeubelen, robotmaaiers, barbecues en klusgereedschap.\n\n### Onze missie\nWij verzamelen actuele productprijzen van ruim 150 Nederlandse bouwmarkten en webshops zodat je altijd transparant op totaalprijs vergelijkt.',
         meta_title: 'Over ons | HuisTuinVergelijk.nl',
         meta_description: 'Lees meer over onze missie en onafhankelijke prijsvergelijking voor Huis & Tuin.',
         is_published: true,
@@ -464,7 +410,7 @@ function createInitialSeed(): DatabaseSchema {
         content_mdx_or_html:
           '## Transparante rangschikking op totaalprijs\n\nElke aanbieding wordt automatisch gesorteerd op basis van productprijs plus verplichte verzendkosten.\n\n### Prijshistorie & prijsdalingen\nWij bewaren historische prijzen zodat je direct ziet of een aanbieding écht een goede deal is ten opzichte van de afgelopen 90 dagen.',
         meta_title: 'Hoe wij vergelijken | HuisTuinVergelijk.nl',
-        meta_description: 'Ontdek hoe wij prijzen, voorraad en kortingscodes controleren.',
+        meta_description: 'Ontdek hoe wij prijzen, voorraad en verzendkosten controleren.',
         is_published: true,
         updated_at: daysAgoIso(10),
       },
@@ -491,7 +437,7 @@ function createInitialSeed(): DatabaseSchema {
         updated_at: daysAgoIso(10),
       },
     ],
-    blog_posts: [
+    cmp_blog_posts: [
       {
         id: 'blog-robotmaaiers-2026',
         title_nl: 'Beste robotmaaiers 2026: koopgids voor elke tuin',
@@ -525,27 +471,395 @@ function createInitialSeed(): DatabaseSchema {
         updated_at: daysAgoIso(1),
       },
     ],
-    slug_redirects: [
+    cmp_affiliate_clicks: [],
+
+    // ==========================================
+    // MODULE 2: STANDALONE GUTSCHEINE / COUPONS (cpn_*)
+    // Completely isolated from cmp_*
+    // ==========================================
+    cpn_brands: [
       {
-        id: 'redir-seed-1',
-        entity_type: 'category',
-        old_slug: 'tuin-loungesets',
-        new_slug: 'tuinmeubelen',
-        created_at: daysAgoIso(14),
+        id: 'cb-bol',
+        name: 'Bol.com',
+        slug: 'bol-com',
+        logo_url: null,
+        website_url: 'https://www.bol.com',
+        affiliate_url: 'https://www.bol.com',
+        description: 'Geverifieerde Gutscheine en kortingsacties voor huis, tuin, klussen en wonen bij Bol.com.',
+        meta_title: 'Bol.com Gutscheine & Kortingscodes | GutscheinPortal',
+        meta_description: 'Alle actuele Bol.com kortingscodes en deals overzichtelijk op één pagina.',
+        is_featured: true,
+        is_active: true,
+        created_at: daysAgoIso(60),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'cb-coolblue',
+        name: 'Coolblue',
+        slug: 'coolblue',
+        logo_url: null,
+        website_url: 'https://www.coolblue.nl',
+        affiliate_url: 'https://www.coolblue.nl',
+        description: 'Directe kortingen en cashback-acties op huishoudelijke apparatuur, tuingereedschap en smart home.',
+        meta_title: 'Coolblue Gutscheine & Aanbiedingen | GutscheinPortal',
+        meta_description: 'Bespaar direct met gecontroleerde Coolblue deals en actiecodes.',
+        is_featured: true,
+        is_active: true,
+        created_at: daysAgoIso(58),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'cb-praxis',
+        name: 'Praxis',
+        slug: 'praxis',
+        logo_url: null,
+        website_url: 'https://www.praxis.nl',
+        affiliate_url: 'https://www.praxis.nl',
+        description: 'Bouwmarkt-vouchers voor verf, laminaat, gereedschap en buitenhout.',
+        meta_title: 'Praxis Kortingscodes & Vouchers | GutscheinPortal',
+        meta_description: 'Pak direct tot €20,- extra korting met geverifieerde Praxis codes.',
+        is_featured: true,
+        is_active: true,
+        created_at: daysAgoIso(50),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'cb-hornbach',
+        name: 'Hornbach',
+        slug: 'hornbach',
+        logo_url: null,
+        website_url: 'https://www.hornbach.nl',
+        affiliate_url: 'https://www.hornbach.nl',
+        description: 'Scherpe kortingsacties op projecten, tuingereedschap en bewatering.',
+        meta_title: 'Hornbach Gutscheine & Deals | GutscheinPortal',
+        meta_description: 'Ontdek de nieuwste Hornbach actiecodes en seizoensdeals.',
+        is_featured: true,
+        is_active: true,
+        created_at: daysAgoIso(45),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'cb-gamma',
+        name: 'Gamma',
+        slug: 'gamma',
+        logo_url: null,
+        website_url: 'https://www.gamma.nl',
+        affiliate_url: 'https://www.gamma.nl',
+        description: 'Wekelijkse kluscodes en pakketkortingen bij Gamma.',
+        meta_title: 'Gamma Kortingscodes | GutscheinPortal',
+        meta_description: 'Altijd werkende Gamma vouchers voor jouw volgende klus.',
+        is_featured: true,
+        is_active: true,
+        created_at: daysAgoIso(40),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'cb-karwei',
+        name: 'Karwei',
+        slug: 'karwei',
+        logo_url: null,
+        website_url: 'https://www.karwei.nl',
+        affiliate_url: 'https://www.karwei.nl',
+        description: 'Stijlvolle woon- en raamdecoratie kortingscodes bij Karwei.',
+        meta_title: 'Karwei Kortingscodes | GutscheinPortal',
+        meta_description: 'Bespaar op verlichting, vloeren en meubels met Karwei coupons.',
+        is_featured: true,
+        is_active: true,
+        created_at: daysAgoIso(35),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'cb-fonq',
+        name: 'FonQ',
+        slug: 'fonq',
+        logo_url: null,
+        website_url: 'https://www.fonq.nl',
+        affiliate_url: 'https://www.fonq.nl',
+        description: 'Exclusieve kortingen op designmeubels, tuinsets en woonaccessoires.',
+        meta_title: 'FonQ Gutscheine & Kortingscodes | GutscheinPortal',
+        meta_description: 'Geverifieerde FonQ actiecodes voor wonen en tuin.',
+        is_featured: false,
+        is_active: true,
+        created_at: daysAgoIso(32),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'cb-leenbakker',
+        name: 'Leen Bakker',
+        slug: 'leen-bakker',
+        logo_url: null,
+        website_url: 'https://www.leenbakker.nl',
+        affiliate_url: 'https://www.leenbakker.nl',
+        description: 'Voordeelcodes op banken, kasten, gordijnen en tuinkussens.',
+        meta_title: 'Leen Bakker Kortingscodes | GutscheinPortal',
+        meta_description: 'Actuele Leen Bakker deals en kortingsvouchers.',
+        is_featured: false,
+        is_active: true,
+        created_at: daysAgoIso(28),
+        updated_at: nowIso(),
       },
     ],
-    affiliate_clicks: [],
+    cpn_categories: [
+      {
+        id: 'cc-haus-garten',
+        name: 'Haus & Garten',
+        slug: 'haus-und-garten',
+        parent_id: null,
+        description: 'Top-Gutscheine für Gartenmöbel, Grillen, Beleuchtung und Terrasse.',
+        meta_title: 'Haus & Garten Gutscheine | GutscheinPortal',
+        meta_description: 'Geprüfte Rabattcodes für Haus, Garten und Terrasse.',
+        sort_order: 1,
+        is_active: true,
+        created_at: daysAgoIso(60),
+      },
+      {
+        id: 'cc-baumarkt',
+        name: 'Baumarkt & Werkzeug',
+        slug: 'baumarkt-werkzeug',
+        parent_id: null,
+        description: 'Aktuelle Rabattcodes voor Praxis, Hornbach, Gamma en bouwmarkten.',
+        meta_title: 'Baumarkt & Werkzeug Gutscheine | GutscheinPortal',
+        meta_description: 'Bis zu 20% Rabatt bei führenden Baumärkten.',
+        sort_order: 2,
+        is_active: true,
+        created_at: daysAgoIso(60),
+      },
+      {
+        id: 'cc-elektronik',
+        name: 'Elektronik & Smart Home',
+        slug: 'elektronik-smart-home',
+        parent_id: null,
+        description: 'Rabatte auf Haushaltsgeräte, Mähroboter und smarte Beleuchtung.',
+        meta_title: 'Elektronik & Smart Home Gutscheine | GutscheinPortal',
+        meta_description: 'Spare bei Coolblue und Bol.com mit geprüften Deals.',
+        sort_order: 3,
+        is_active: true,
+        created_at: daysAgoIso(60),
+      },
+      {
+        id: 'cc-moebel',
+        name: 'Möbel & Wohnen',
+        slug: 'moebel-wohnen',
+        parent_id: null,
+        description: 'Coupons für Sofas, Tische, Beleuchtung und Wohnaccessoires.',
+        meta_title: 'Möbel & Wohnen Gutscheine | GutscheinPortal',
+        meta_description: 'Exklusive Rabatte bei FonQ, Karwei und Leen Bakker.',
+        sort_order: 4,
+        is_active: true,
+        created_at: daysAgoIso(60),
+      },
+      {
+        id: 'cc-gartengeraete',
+        name: 'Gartengeräte',
+        slug: 'gartengeraete',
+        parent_id: 'cc-haus-garten',
+        description: 'Rasenmäher, Bewässerung und Hochdruckreiniger mit Extra-Rabatt.',
+        meta_title: 'Gartengeräte Gutscheine | GutscheinPortal',
+        meta_description: 'Aktuelle Codes für Gartengeräte und Werkzeuge.',
+        sort_order: 1,
+        is_active: true,
+        created_at: daysAgoIso(50),
+      },
+    ],
+    cpn_deals: [
+      {
+        id: 'deal-bol-tuin-10',
+        brand_id: 'cb-bol',
+        category_ids: ['cc-haus-garten'],
+        deal_type: 'code',
+        title: '10% Extra-Rabatt auf alle Gartenmöbel & Loungesets',
+        description: 'Gültig auf Loungesets, Gartenstühle, Sonnenschirme und Tische ausgewählter Marken.',
+        code: 'TUINZOMER10',
+        discount_badge: '10% RABATT',
+        min_spend_eur: 150,
+        affiliate_url: 'https://www.bol.com',
+        verified_at: nowIso(),
+        expires_at: '2027-08-31',
+        is_exclusive: true,
+        is_featured: true,
+        is_active: true,
+        priority: 1,
+        click_count: 1428,
+        success_rate: 98,
+        terms: ['Gültig ab €150,- Mindestbestellwert.', 'Nicht kombinierbar mit anderen Gutscheincodes.'],
+        created_at: daysAgoIso(14),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'deal-praxis-20',
+        brand_id: 'cb-praxis',
+        category_ids: ['cc-baumarkt'],
+        deal_type: 'code',
+        title: '€20,- Gutschein ab €100,- Bestellwert',
+        description: 'Exklusiver Baumarkt-Rabattcode für Farbe, Laminat, Werkzeuge und Gartenholz.',
+        code: 'PRAXIS20EX',
+        discount_badge: '€20,- GUTSCHEIN',
+        min_spend_eur: 100,
+        affiliate_url: 'https://www.praxis.nl',
+        verified_at: nowIso(),
+        expires_at: '2027-09-15',
+        is_exclusive: true,
+        is_featured: true,
+        is_active: true,
+        priority: 2,
+        click_count: 984,
+        success_rate: 96,
+        terms: ['Nur online einlösbar.', 'Ausgenommen Geschenkkarten.'],
+        created_at: daysAgoIso(12),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'deal-hornbach-15',
+        brand_id: 'cb-hornbach',
+        category_ids: ['cc-baumarkt', 'cc-gartengeraete'],
+        deal_type: 'code',
+        title: '15% Rabatt auf Gartenwerkzeuge & Bewässerung',
+        description: 'Spare sofort bei Gartenschläuchen, Bewässerungssystemen und Akku-Geräten.',
+        code: 'HORNBACH15G',
+        discount_badge: '15% RABATT',
+        min_spend_eur: null,
+        affiliate_url: 'https://www.hornbach.nl',
+        verified_at: nowIso(),
+        expires_at: '2027-09-30',
+        is_exclusive: false,
+        is_featured: true,
+        is_active: true,
+        priority: 3,
+        click_count: 642,
+        success_rate: 95,
+        terms: ['Gültig auf das gesamte Bewässerungs- und Handwerkzeug-Sortiment.'],
+        created_at: daysAgoIso(8),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'deal-coolblue-150',
+        brand_id: 'cb-coolblue',
+        category_ids: ['cc-elektronik', 'cc-gartengeraete'],
+        deal_type: 'deal',
+        title: 'Bis zu €150,- Rabatt auf ausgewählte Mähroboter',
+        description: 'Kein Code nötig: Der Rabatt wird direkt im Warenkorb bei Top-Marken abgezogen.',
+        code: null,
+        discount_badge: 'BIS €150,-',
+        min_spend_eur: null,
+        affiliate_url: 'https://www.coolblue.nl',
+        verified_at: nowIso(),
+        expires_at: null,
+        is_exclusive: false,
+        is_featured: true,
+        is_active: true,
+        priority: 4,
+        click_count: 2105,
+        success_rate: 99,
+        terms: ['Automatischer Sofortrabatt ohne Gutscheincode.', 'Inklusive kostenlosem Versand.'],
+        created_at: daysAgoIso(5),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'deal-gamma-20',
+        brand_id: 'cb-gamma',
+        category_ids: ['cc-baumarkt'],
+        deal_type: 'code',
+        title: '20% Vorteil auf eine Produktlinie nach Wahl',
+        description: 'Ideal für Farbe, Beleuchtung oder Handwerkzeuge bei Online-Bestellung.',
+        code: 'KLUSDEAL20',
+        discount_badge: '20% RABATT',
+        min_spend_eur: 50,
+        affiliate_url: 'https://www.gamma.nl',
+        verified_at: nowIso(),
+        expires_at: '2027-07-31',
+        is_exclusive: false,
+        is_featured: false,
+        is_active: true,
+        priority: 5,
+        click_count: 519,
+        success_rate: 94,
+        terms: ['Gilt auf einen Artikel oder eine Produktkategorie.', 'Mindestbestellwert €50,-.'],
+        created_at: daysAgoIso(10),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'deal-karwei-25',
+        brand_id: 'cb-karwei',
+        category_ids: ['cc-moebel'],
+        deal_type: 'deal',
+        title: '25% Rabatt auf Fensterdekoration & Innenleuchten',
+        description: 'Direkte Aktionspreise auf Vorhänge, Rollos und moderne Designer-Lampen.',
+        code: null,
+        discount_badge: '25% SALE',
+        min_spend_eur: null,
+        affiliate_url: 'https://www.karwei.nl',
+        verified_at: nowIso(),
+        expires_at: '2027-06-30',
+        is_exclusive: false,
+        is_featured: true,
+        is_active: true,
+        priority: 6,
+        click_count: 780,
+        success_rate: 97,
+        terms: ['Aktionsrabatt automatisch auf der Artikelseite sichtbar.'],
+        created_at: daysAgoIso(7),
+        updated_at: nowIso(),
+      },
+      {
+        id: 'deal-fonq-15',
+        brand_id: 'cb-fonq',
+        category_ids: ['cc-moebel', 'cc-haus-garten'],
+        deal_type: 'code',
+        title: '15% Newsletter-Gutschein für Wohnen & Design',
+        description: 'Sichere dir 15% Preisvorteil auf ausgewählte Design-Möbel und Accessoires.',
+        code: 'FONQWELCOME15',
+        discount_badge: '15% CODE',
+        min_spend_eur: 75,
+        affiliate_url: 'https://www.fonq.nl',
+        verified_at: nowIso(),
+        expires_at: '2027-12-31',
+        is_exclusive: true,
+        is_featured: false,
+        is_active: true,
+        priority: 7,
+        click_count: 412,
+        success_rate: 96,
+        terms: ['Gültig ab €75,- Bestellwert.', 'Pro Kunde einmal einlösbar.'],
+        created_at: daysAgoIso(6),
+        updated_at: nowIso(),
+      },
+    ],
+    cpn_pages: [
+      {
+        id: 'cpn-page-ueber-uns',
+        title: 'Über uns',
+        slug: 'ueber-uns',
+        content_mdx_or_html:
+          '## Unabhängige Gutschein-Redaktion\n\nUnser Team prüft täglich Rabattcodes, Gutscheine und Direkt-Deals führender Online-Shops aus den Bereichen Haus, Garten, Baumarkt und Wohnen.\n\n### Unser Qualitätsversprechen\nJeder Code wird redaktionell kontrolliert und mit Gültigkeitsdauer sowie Einlösebedingungen versehen.',
+        meta_title: 'Über uns | GutscheinPortal',
+        meta_description: 'So prüfen und aktualisieren wir täglich unsere Gutscheincodes.',
+        is_published: true,
+        updated_at: daysAgoIso(12),
+      },
+      {
+        id: 'cpn-page-datenschutz',
+        title: 'Datenschutz',
+        slug: 'datenschutz',
+        content_mdx_or_html:
+          '## Datenschutzhinweise\n\nDieses Gutschein-Portal arbeitet datensparsam und verkauft keine personenbezogenen Daten an Dritte.',
+        meta_title: 'Datenschutz | GutscheinPortal',
+        meta_description: 'Informationen zum Datenschutz und zur Datensicherheit.',
+        is_published: true,
+        updated_at: daysAgoIso(12),
+      },
+    ],
+    cpn_import_jobs: [],
   };
 }
 
-let cachedDb: DatabaseSchema | null = null;
+let cachedDb: DualDatabaseSchema | null = null;
 
-export function loadDb(): DatabaseSchema {
+export function loadDb(): DualDatabaseSchema {
   if (cachedDb) return cachedDb;
   ensureDirs();
   if (fs.existsSync(STORE_FILE)) {
     try {
-      const parsed = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8')) as DatabaseSchema;
+      const parsed = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8')) as DualDatabaseSchema;
       if (process.env.ADMIN_PASSWORD) {
         const username = process.env.ADMIN_USERNAME?.trim() || 'shahzaib';
         const existingAdmin = parsed.admin_users.find((u) => u.username === username);
@@ -563,7 +877,7 @@ export function loadDb(): DatabaseSchema {
       cachedDb = parsed;
       return parsed;
     } catch (err) {
-      console.error('Failed to read store file, recreating seed:', err);
+      console.error('Failed to read dual store file, recreating seed:', err);
     }
   }
   const seeded = createInitialSeed();
@@ -571,7 +885,7 @@ export function loadDb(): DatabaseSchema {
   return seeded;
 }
 
-export function saveDb(data: DatabaseSchema): void {
+export function saveDb(data: DualDatabaseSchema): void {
   ensureDirs();
   const tmpFile = `${STORE_FILE}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
@@ -583,39 +897,39 @@ export function newId(prefix: string): string {
   return `${prefix}-${crypto.randomBytes(6).toString('hex')}`;
 }
 
-export function recordSlugRedirect(
-  db: DatabaseSchema,
-  entityType: RedirectEntityType,
-  oldSlug: string,
-  newSlug: string,
+export function recordPathRedirect(
+  db: DualDatabaseSchema,
+  module: RedirectModule,
+  oldPath: string,
+  newPath: string,
 ): void {
-  if (!oldSlug || !newSlug || oldSlug === newSlug) return;
+  if (!oldPath || !newPath || oldPath === newPath) return;
   const existingIdx = db.slug_redirects.findIndex(
-    (r) => r.entity_type === entityType && r.old_slug === oldSlug,
+    (r) => r.module === module && r.old_path === oldPath,
   );
   if (existingIdx !== -1) {
-    db.slug_redirects[existingIdx].new_slug = newSlug;
+    db.slug_redirects[existingIdx].new_path = newPath;
   } else {
     db.slug_redirects.unshift({
       id: newId('redir'),
-      entity_type: entityType,
-      old_slug: oldSlug,
-      new_slug: newSlug,
+      module,
+      old_path: oldPath,
+      new_path: newPath,
       created_at: nowIso(),
     });
   }
-  // Flatten chains pointing to oldSlug
+  // Flatten chains pointing to oldPath within the same module
   for (const r of db.slug_redirects) {
-    if (r.entity_type === entityType && r.new_slug === oldSlug) {
-      r.new_slug = newSlug;
+    if (r.module === module && r.new_path === oldPath) {
+      r.new_path = newPath;
     }
   }
 }
 
-export function recalculateProductPrice(db: DatabaseSchema, productId: string): void {
-  const product = db.products.find((p) => p.id === productId);
+export function recalculateProductPrice(db: DualDatabaseSchema, productId: string): void {
+  const product = db.cmp_products.find((p) => p.id === productId);
   if (!product) return;
-  const offers = db.product_offers.filter(
+  const offers = db.cmp_product_offers.filter(
     (o) => o.product_id === productId && o.availability_status !== 'out_of_stock',
   );
   if (offers.length === 0) return;

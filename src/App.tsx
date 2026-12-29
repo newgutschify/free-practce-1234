@@ -10,14 +10,14 @@ import {
 } from 'lucide-react';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { CategoryGrid } from './components/CategoryGrid';
-import { CouponModal } from './components/CouponModal';
-import { CouponSection } from './components/CouponSection';
 import { Footer } from './components/Footer';
+import { GutscheineApp } from './components/gutscheine/GutscheineApp';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { LoginModal } from './components/LoginModal';
 import { PriceComparisonModal } from './components/PriceComparisonModal';
 import { ProductCard } from './components/ProductCard';
+import { ProductDetailView } from './components/ProductDetailView';
 import {
   BlogDetailView,
   BlogListView,
@@ -27,9 +27,9 @@ import {
 } from './components/PublicContentViews';
 import { TrustAndPartners } from './components/TrustAndPartners';
 import { WishlistDrawer } from './components/WishlistDrawer';
-import { CATEGORIES, INITIAL_COUPONS, PARTNER_STORES, PRODUCTS } from './data/catalog';
+import { CATEGORIES, PARTNER_STORES, PRODUCTS } from './data/catalog';
 import { apiRequest } from './lib/api';
-import { CategoryId, Coupon, Product, StoreId } from './types/catalog';
+import { CategoryId, Product, StoreId } from './types/catalog';
 
 type SortOption = 'drop' | 'price-asc' | 'rating';
 
@@ -50,6 +50,7 @@ function readStorage<T>(key: string, fallback: T): T {
 
 interface ApiProduct {
   id: string;
+  slug: string;
   brand: string;
   title_nl: string;
   description_nl: string;
@@ -79,21 +80,6 @@ interface ApiProduct {
   }[];
 }
 
-interface ApiCoupon {
-  id: string;
-  merchant_slug: string;
-  merchant_name: string;
-  title_nl: string;
-  description_nl: string;
-  code: string | null;
-  discount_label: string;
-  min_spend_eur: number | null;
-  expires_at: string | null;
-  used_count: number;
-  success_rate: number;
-  terms: string[];
-}
-
 function mapCategorySlugToId(slug: string): Exclude<CategoryId, 'all'> {
   if (slug.includes('tuin') || slug.includes('lounge')) return 'tuinmeubelen';
   if (slug.includes('maai') || slug.includes('robot')) return 'grasmaaiers';
@@ -110,10 +96,12 @@ function mapStoreId(slug: string): StoreId {
   return allowed.includes(slug as StoreId) ? (slug as StoreId) : 'bol';
 }
 
-function mapApiProduct(p: ApiProduct): Product {
+function mapApiProduct(p: ApiProduct): Product & { slug?: string; categorySlug?: string } {
   const names = p.offers.slice(0, 3).map((o) => o.merchant_name).join(', ');
   return {
     id: p.id,
+    slug: p.slug,
+    categorySlug: p.category_slug,
     brand: p.brand || 'MERK',
     title: p.title_nl,
     shortDesc: p.description_nl,
@@ -140,30 +128,8 @@ function mapApiProduct(p: ApiProduct): Product {
       deliveryText: o.delivery_text,
       inStock: o.availability_status !== 'out_of_stock',
       rating: o.merchant_rating || 4.5,
-      url: `/go/${o.id}`,
+      url: `/go/offer/${o.id}`,
     })),
-  };
-}
-
-function mapApiCoupon(c: ApiCoupon): Coupon {
-  return {
-    id: c.id,
-    storeId: mapStoreId(c.merchant_slug),
-    storeName: c.merchant_name,
-    title: c.title_nl,
-    description: c.description_nl,
-    discountBadge: c.discount_label,
-    verificationText: c.expires_at
-      ? `Geverifieerd · Geldig t/m ${c.expires_at}`
-      : 'Geverifieerd · Werkend',
-    validUntil: c.expires_at ?? 'Zolang de voorraad strekt',
-    code: c.code ?? undefined,
-    actionType: c.code ? 'code' : 'deal',
-    category: 'tuinmeubelen',
-    minSpend: c.min_spend_eur ? `Min. besteding €${c.min_spend_eur},-` : undefined,
-    usedCount: c.used_count || 0,
-    successRate: c.success_rate || 98,
-    terms: c.terms ?? [],
   };
 }
 
@@ -175,8 +141,7 @@ export default function App() {
   const [sortBy, setSortBy] = useState<SortOption>('drop');
   const [showAllDeals, setShowAllDeals] = useState(false);
 
-  const [products, setProducts] = useState<Product[]>(PRODUCTS);
-  const [coupons, setCoupons] = useState<Coupon[]>(INITIAL_COUPONS);
+  const [products, setProducts] = useState<(Product & { slug?: string; categorySlug?: string })[]>(PRODUCTS);
   const [cmsPages, setCmsPages] = useState<PublicCmsPage[]>([]);
   const [blogPosts, setBlogPosts] = useState<PublicBlogPost[]>([]);
 
@@ -191,10 +156,12 @@ export default function App() {
   );
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [selectedCoupon, setSelectedCoupon] = useState<Coupon | null>(null);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
+  const isGutscheineRoute = pathname === '/gutscheine' || pathname.startsWith('/gutscheine/');
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -211,20 +178,16 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const loadPublicCatalog = useCallback(async () => {
+  const loadComparisonCatalog = useCallback(async () => {
     try {
       const res = await apiRequest<{
         products: ApiProduct[];
-        coupons: ApiCoupon[];
         cms_pages: PublicCmsPage[];
         blog_posts: (Omit<PublicBlogPost, 'products'> & { products: ApiProduct[] })[];
-      }>('/api/public/catalog');
+      }>('/api/public/comparison');
 
       if (res.products?.length) {
         setProducts(res.products.map(mapApiProduct));
-      }
-      if (res.coupons?.length) {
-        setCoupons(res.coupons.map(mapApiCoupon));
       }
       setCmsPages(res.cms_pages ?? []);
       setBlogPosts(
@@ -239,8 +202,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void loadPublicCatalog();
-  }, [loadPublicCatalog]);
+    if (!isGutscheineRoute) {
+      void loadComparisonCatalog();
+    }
+  }, [isGutscheineRoute, loadComparisonCatalog]);
 
   useEffect(() => {
     const onPop = () => setPathname(window.location.pathname || '/');
@@ -249,34 +214,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(wishlist));
-    } catch {
-      // Ignore storage errors
-    }
+    try { localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(wishlist)); } catch { /* ignore */ }
   }, [wishlist]);
-
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.alerts, JSON.stringify(priceAlerts));
-    } catch {
-      // Ignore storage errors
-    }
+    try { localStorage.setItem(STORAGE_KEYS.alerts, JSON.stringify(priceAlerts)); } catch { /* ignore */ }
   }, [priceAlerts]);
-
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(userEmail));
-    } catch {
-      // Ignore storage errors
-    }
+    try { localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(userEmail)); } catch { /* ignore */ }
   }, [userEmail]);
 
   useEffect(() => {
     function handleEscape(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setSelectedProduct(null);
-        setSelectedCoupon(null);
         setWishlistOpen(false);
         setLoginOpen(false);
       }
@@ -285,11 +235,90 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleEscape);
   }, []);
 
+  const filteredProducts = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const list = products.filter((product) => {
+      const matchesCat = activeCategory === 'all' || product.category === activeCategory;
+      const matchesStore = !activeStore || product.offers.some((offer) => offer.storeId === activeStore);
+      const matchesQuery =
+        !query ||
+        product.title.toLowerCase().includes(query) ||
+        product.brand.toLowerCase().includes(query) ||
+        product.categoryLabel.toLowerCase().includes(query) ||
+        product.shortDesc.toLowerCase().includes(query) ||
+        product.offers.some((o) => o.storeName.toLowerCase().includes(query));
+      return matchesCat && matchesStore && matchesQuery;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'price-asc') return a.lowestPrice - b.lowestPrice;
+      if (sortBy === 'rating') return b.rating - a.rating;
+      return b.dropPercent - a.dropPercent;
+    });
+  }, [products, activeCategory, activeStore, searchQuery, sortBy]);
+
+  const displayedProducts = useMemo(() => {
+    if (showAllDeals || activeCategory !== 'all' || activeStore || searchQuery.trim()) {
+      return filteredProducts;
+    }
+    return filteredProducts.slice(0, 4);
+  }, [filteredProducts, showAllDeals, activeCategory, activeStore, searchQuery]);
+
+  const savedProducts = useMemo(() => products.filter((p) => wishlist.includes(p.id)), [products, wishlist]);
+
+  // Independent SEO title for Comparison module
+  useEffect(() => {
+    if (isAdminRoute || isGutscheineRoute) return;
+    document.title = 'HuisTuinVergelijk.nl – Slimme Prijsvergelijker voor Huis & Tuin';
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute(
+        'content',
+        'Vergelijk realtime de laagste prijzen voor tuinmeubelen, robotmaaiers, barbecues en klusgereedschap bij 150+ Nederlandse winkels.',
+      );
+    }
+  }, [isAdminRoute, isGutscheineRoute, pathname]);
+
+  // ==========================================
+  // ROUTE GROUP 1: UNIFIED PROTECTED /admin
+  // ==========================================
+  if (isAdminRoute) {
+    return (
+      <>
+        <AdminDashboard
+          onBackToSite={(target = '/') => navigatePath(target)}
+          onCatalogUpdated={loadComparisonCatalog}
+          onToast={showToast}
+        />
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="animate-toast-up fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 flex items-center gap-2 rounded-xl bg-[#0A3761] px-4 py-3 text-[13.5px] font-semibold text-white shadow-xl border border-white/10 max-w-[92vw]"
+          >
+            <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
+            <span className="truncate">{toast}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // ==========================================
+  // ROUTE GROUP 2: STANDALONE /gutscheine
+  // ZERO shared Header, Footer, State or Cross-Links
+  // ==========================================
+  if (isGutscheineRoute) {
+    return <GutscheineApp pathname={pathname} onNavigate={navigatePath} />;
+  }
+
+  // ==========================================
+  // ROUTE GROUP 3: PRICE COMPARISON (/)
+  // ZERO coupon sections, modals, filters, or links to /gutscheine
+  // ==========================================
   const scrollTo = (id: string) => {
     const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const handleResetHome = () => {
@@ -327,27 +356,12 @@ export default function App() {
     );
   };
 
-  const handleCouponVote = (couponId: string, worked: boolean) => {
-    setCoupons((prev) =>
-      prev.map((c) =>
-        c.id === couponId
-          ? {
-              ...c,
-              usedCount: c.usedCount + 1,
-              successRate: worked ? Math.min(100, c.successRate) : Math.max(85, c.successRate - 1),
-            }
-          : c,
-      ),
-    );
-    showToast('Bedankt voor je beoordeling van deze kortingscode.');
-  };
-
   const handleSelectStore = (storeId: StoreId) => {
     setActiveStore((prev) => {
       const next = prev === storeId ? null : storeId;
       if (next) {
         const storeName = PARTNER_STORES.find((s) => s.id === next)?.name ?? next;
-        showToast(`Gefilterd op aanbiedingen en codes van ${storeName}.`);
+        showToast(`Gefilterd op aanbiedingen van ${storeName}.`);
         setTimeout(() => scrollTo('prijsdalingen'), 80);
       }
       return next;
@@ -366,89 +380,31 @@ export default function App() {
     }
   };
 
-  const filteredProducts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    const list = products.filter((product) => {
-      const matchesCat = activeCategory === 'all' || product.category === activeCategory;
-      const matchesStore =
-        !activeStore || product.offers.some((offer) => offer.storeId === activeStore);
-      const matchesQuery =
-        !query ||
-        product.title.toLowerCase().includes(query) ||
-        product.brand.toLowerCase().includes(query) ||
-        product.categoryLabel.toLowerCase().includes(query) ||
-        product.shortDesc.toLowerCase().includes(query) ||
-        product.offers.some((o) => o.storeName.toLowerCase().includes(query));
-      return matchesCat && matchesStore && matchesQuery;
-    });
+  const productMatch = pathname.match(/^\/product\/([^/]+)$/);
+  const activeProductDetail = productMatch
+    ? products.find((p) => p.slug === productMatch[1] || p.id === productMatch[1])
+    : null;
 
-    return [...list].sort((a, b) => {
-      if (sortBy === 'price-asc') return a.lowestPrice - b.lowestPrice;
-      if (sortBy === 'rating') return b.rating - a.rating;
-      return b.dropPercent - a.dropPercent;
-    });
-  }, [products, activeCategory, activeStore, searchQuery, sortBy]);
+  const categoryMatch = pathname.match(/^\/category\/([^/]+)(?:\/([^/]+))?$/);
+  const categorySlugFromUrl = categoryMatch ? categoryMatch[2] || categoryMatch[1] : null;
+  const activeUrlCategoryProducts = categorySlugFromUrl
+    ? products.filter((p) => mapCategorySlugToId(categorySlugFromUrl) === p.category || p.categorySlug === categorySlugFromUrl)
+    : [];
 
-  const displayedProducts = useMemo(() => {
-    if (showAllDeals || activeCategory !== 'all' || activeStore || searchQuery.trim()) {
-      return filteredProducts;
-    }
-    return filteredProducts.slice(0, 4);
-  }, [filteredProducts, showAllDeals, activeCategory, activeStore, searchQuery]);
-
-  const filteredCoupons = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return coupons.filter((coupon) => {
-      const matchesStore = !activeStore || coupon.storeId === activeStore;
-      const matchesQuery =
-        !query ||
-        coupon.storeName.toLowerCase().includes(query) ||
-        coupon.title.toLowerCase().includes(query) ||
-        coupon.description.toLowerCase().includes(query);
-      return matchesStore && matchesQuery;
-    });
-  }, [coupons, activeStore, searchQuery]);
-
-  const savedProducts = useMemo(
-    () => products.filter((p) => wishlist.includes(p.id)),
-    [products, wishlist],
-  );
-
-  // Admin portal routes (/admin, /admin/login, etc.)
-  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    return (
-      <>
-        <AdminDashboard
-          onBackToSite={() => navigatePath('/')}
-          onCatalogUpdated={loadPublicCatalog}
-          onToast={showToast}
-        />
-        {toast && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="animate-toast-up fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 flex items-center gap-2 rounded-xl bg-[#0A3761] px-4 py-3 text-[13.5px] font-semibold text-white shadow-xl border border-white/10 max-w-[92vw]"
-          >
-            <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-            <span className="truncate">{toast}</span>
-          </div>
-        )}
-      </>
-    );
-  }
-
-  // Dynamic CMS or Blog routes
   const activeBlogSlug = pathname.startsWith('/blog/') ? pathname.slice(6) : null;
   const activeBlog = activeBlogSlug ? blogPosts.find((b) => b.slug === activeBlogSlug) : null;
-  const activeCmsSlug = pathname !== '/' && pathname !== '/blog' && !pathname.startsWith('/blog/')
-    ? pathname.slice(1)
-    : null;
+  const activeCmsSlug =
+    pathname !== '/' &&
+    pathname !== '/blog' &&
+    !pathname.startsWith('/blog/') &&
+    !pathname.startsWith('/product/') &&
+    !pathname.startsWith('/category/')
+      ? pathname.slice(1)
+      : null;
   const activeCmsPage = activeCmsSlug ? cmsPages.find((p) => p.slug === activeCmsSlug) : null;
 
   const activeCategoryLabel =
-    activeCategory === 'all'
-      ? null
-      : CATEGORIES.find((c) => c.id === activeCategory)?.label ?? null;
+    activeCategory === 'all' ? null : CATEGORIES.find((c) => c.id === activeCategory)?.label ?? null;
   const activeStoreName = activeStore
     ? PARTNER_STORES.find((s) => s.id === activeStore)?.name ?? activeStore
     : null;
@@ -468,6 +424,7 @@ export default function App() {
           setActiveCategory(cat);
           setShowAllDeals(true);
         }}
+        onNavigatePath={navigatePath}
         onOpenWishlist={() => setWishlistOpen(true)}
         onOpenLogin={() => setLoginOpen(true)}
         onResetHome={handleResetHome}
@@ -476,7 +433,38 @@ export default function App() {
       />
 
       <main className="flex-1">
-        {pathname === '/blog' ? (
+        {activeProductDetail ? (
+          <ProductDetailView
+            product={activeProductDetail}
+            isSaved={wishlist.includes(activeProductDetail.id)}
+            onBack={() => navigatePath('/')}
+            onToggleSave={handleToggleSave}
+          />
+        ) : categorySlugFromUrl ? (
+          <section className="mx-auto max-w-[1360px] px-4 sm:px-6 py-10">
+            <button
+              type="button"
+              onClick={() => navigatePath('/')}
+              className="text-[13.5px] font-semibold text-[#0A3761] hover:underline mb-4"
+            >
+              ← Terug naar overzicht
+            </button>
+            <h1 className="text-[28px] font-extrabold text-[#0A3761] capitalize mb-6">
+              {categorySlugFromUrl.replace(/-/g, ' ')}
+            </h1>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {(activeUrlCategoryProducts.length ? activeUrlCategoryProducts : products).map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  isSaved={wishlist.includes(product.id)}
+                  onToggleSave={handleToggleSave}
+                  onCompare={(p) => navigatePath(`/product/${(p as Product & { slug?: string }).slug || p.id}`)}
+                />
+              ))}
+            </div>
+          </section>
+        ) : pathname === '/blog' ? (
           <BlogListView
             posts={blogPosts}
             onOpenPost={(slug) => navigatePath(`/blog/${slug}`)}
@@ -507,7 +495,6 @@ export default function App() {
               }}
             />
 
-            {/* Crown Jewel Section: Beste Prijsdalingen van Vandaag */}
             <section
               id="prijsdalingen"
               className="mx-auto max-w-[1360px] px-4 sm:px-6 pt-10 pb-8 scroll-mt-24"
@@ -526,9 +513,7 @@ export default function App() {
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px]">
                     <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
-                    <label htmlFor="sort-products" className="sr-only">
-                      Sorteren op
-                    </label>
+                    <label htmlFor="sort-products" className="sr-only">Sorteren op</label>
                     <select
                       id="sort-products"
                       value={sortBy}
@@ -547,11 +532,7 @@ export default function App() {
                       onClick={() => setShowAllDeals((prev) => !prev)}
                       className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#FF6600] hover:text-[#E55B00] hover:underline whitespace-nowrap"
                     >
-                      <span>
-                        {showAllDeals
-                          ? 'Toon top 4 deals'
-                          : `Bekijk alle prijsdalingen (${products.length})`}
-                      </span>
+                      <span>{showAllDeals ? 'Toon top 4 deals' : `Bekijk alle prijsdalingen (${products.length})`}</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   )}
@@ -565,7 +546,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveCategory('all')}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0A3761] px-3 py-1 text-[12px] font-semibold text-white hover:bg-[#11497D]"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0A3761] px-3 py-1 text-[12px] font-semibold text-white"
                     >
                       <span>{activeCategoryLabel}</span>
                       <X className="h-3 w-3" />
@@ -575,7 +556,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveStore(null)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0A3761] px-3 py-1 text-[12px] font-semibold text-white hover:bg-[#11497D]"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0A3761] px-3 py-1 text-[12px] font-semibold text-white"
                     >
                       <span>Winkel: {activeStoreName}</span>
                       <X className="h-3 w-3" />
@@ -585,7 +566,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0A3761] px-3 py-1 text-[12px] font-semibold text-white hover:bg-[#11497D]"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0A3761] px-3 py-1 text-[12px] font-semibold text-white"
                     >
                       <span>“{searchQuery.trim()}”</span>
                       <X className="h-3 w-3" />
@@ -608,9 +589,7 @@ export default function App() {
 
               {displayedProducts.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
-                  <p className="text-[16px] font-bold text-[#0A3761]">
-                    Geen producten gevonden voor jouw zoekopdracht.
-                  </p>
+                  <p className="text-[16px] font-bold text-[#0A3761]">Geen producten gevonden voor jouw zoekopdracht.</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -618,7 +597,7 @@ export default function App() {
                       setActiveCategory('all');
                       setActiveStore(null);
                     }}
-                    className="mt-4 rounded-lg bg-[#FF6600] px-5 py-2.5 text-[13.5px] font-bold text-white hover:bg-[#E55B00]"
+                    className="mt-4 rounded-lg bg-[#FF6600] px-5 py-2.5 text-[13.5px] font-bold text-white"
                   >
                     Toon alle prijsdalingen
                   </button>
@@ -631,26 +610,19 @@ export default function App() {
                       product={product}
                       isSaved={wishlist.includes(product.id)}
                       onToggleSave={handleToggleSave}
-                      onCompare={setSelectedProduct}
+                      onCompare={(p) => {
+                        const slug = (p as Product & { slug?: string }).slug;
+                        if (slug) navigatePath(`/product/${slug}`);
+                        else setSelectedProduct(p);
+                      }}
                     />
                   ))}
                 </div>
               )}
             </section>
 
-            <CouponSection
-              coupons={filteredCoupons}
-              activeStoreFilter={activeStore}
-              onClearStoreFilter={() => setActiveStore(null)}
-              onRevealCoupon={setSelectedCoupon}
-            />
+            <TrustAndPartners activeStoreFilter={activeStore} onSelectStore={handleSelectStore} />
 
-            <TrustAndPartners
-              activeStoreFilter={activeStore}
-              onSelectStore={handleSelectStore}
-            />
-
-            {/* Buying Guides Preview Strip */}
             {blogPosts.length > 0 && (
               <section className="mx-auto max-w-[1360px] px-4 sm:px-6 pb-14">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-5">
@@ -684,15 +656,9 @@ export default function App() {
                         />
                       )}
                       <div className="p-5 flex flex-col justify-center">
-                        <span className="text-[11.5px] font-bold text-[#047857]">
-                          {post.category_label}
-                        </span>
-                        <h3 className="mt-1 text-[16px] font-bold text-[#0A3761] group-hover:underline">
-                          {post.title_nl}
-                        </h3>
-                        <p className="mt-1.5 text-[13px] text-slate-600 line-clamp-2">
-                          {post.excerpt_nl}
-                        </p>
+                        <span className="text-[11.5px] font-bold text-[#047857]">{post.category_label}</span>
+                        <h3 className="mt-1 text-[16px] font-bold text-[#0A3761] group-hover:underline">{post.title_nl}</h3>
+                        <p className="mt-1.5 text-[13px] text-slate-600 line-clamp-2">{post.excerpt_nl}</p>
                       </div>
                     </button>
                   ))}
@@ -722,18 +688,6 @@ export default function App() {
           onToggleSave={handleToggleSave}
           onSetPriceAlert={handleSetPriceAlert}
           onStoreVisit={(storeName, title) => handleStoreVisit(storeName, title)}
-        />
-      )}
-
-      {selectedCoupon && (
-        <CouponModal
-          coupon={selectedCoupon}
-          onClose={() => setSelectedCoupon(null)}
-          onCopySuccess={(code, storeName) =>
-            showToast(`Kortingscode ${code} voor ${storeName} gekopieerd!`)
-          }
-          onVisitStore={(storeName) => handleStoreVisit(storeName)}
-          onVote={handleCouponVote}
         />
       )}
 

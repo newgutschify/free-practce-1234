@@ -70,7 +70,7 @@ export function CsvImportManager({
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const data = await apiRequest<PreviewResponse>('/api/admin/csv/preview', {
+      const data = await apiRequest<PreviewResponse>('/api/admin/comparison/csv/preview', {
         method: 'POST',
         body: fd,
       });
@@ -111,7 +111,7 @@ export function CsvImportManager({
     setLoading(true);
     setError(null);
     try {
-      const res = await apiRequest<{ job: ImportJob }>('/api/admin/csv/commit', {
+      const res = await apiRequest<{ job: ImportJob }>('/api/admin/comparison/csv/commit', {
         method: 'POST',
         body: JSON.stringify({
           network_name: preview.network_name,
@@ -330,7 +330,7 @@ export function CsvImportManager({
           <div className="flex flex-wrap gap-3">
             {lastJob.error_count > 0 && (
               <a
-                href={`/api/admin/import-jobs/${lastJob.id}/errors.csv`}
+                href={`/api/admin/comparison/import-jobs/${lastJob.id}/errors.csv`}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-[13px] font-bold text-rose-700 hover:bg-rose-100"
               >
                 <Download className="h-4 w-4" />
@@ -373,7 +373,7 @@ export function CsvImportManager({
                 <td className="px-4 py-3 text-right">
                   {job.error_count > 0 ? (
                     <a
-                      href={`/api/admin/import-jobs/${job.id}/errors.csv`}
+                      href={`/api/admin/comparison/import-jobs/${job.id}/errors.csv`}
                       className="inline-flex items-center gap-1 text-[12px] font-bold text-[#FF6600] hover:underline"
                     >
                       <Download className="h-3.5 w-3.5" />

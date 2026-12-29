@@ -72,7 +72,7 @@ export function TrustAndPartners({ activeStoreFilter, onSelectStore }: TrustAndP
             Aangesloten Partnerwinkels
           </h2>
           <p className="mt-1.5 text-[14px] text-slate-600">
-            Klik op een bouwmarkt of webshop om direct het aanbod en beschikbare kortingscodes te filteren.
+            Klik op een bouwmarkt of webshop om direct het aanbod en de laagste prijzen te filteren.
           </p>
         </div>
 

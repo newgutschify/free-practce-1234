@@ -4,18 +4,20 @@ import { apiRequest } from '../../lib/api';
 
 export interface RedirectRule {
   id: string;
-  entity_type: string;
-  old_slug: string;
-  new_slug: string;
+  module: 'comparison' | 'coupons';
+  old_path: string;
+  new_path: string;
   created_at: string;
 }
 
 export function RedirectsManager({
   redirects,
+  moduleLabel,
   onRefresh,
   onToast,
 }: {
   redirects: RedirectRule[];
+  moduleLabel: string;
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
 }) {
@@ -33,10 +35,10 @@ export function RedirectsManager({
     <div className="space-y-6">
       <div>
         <h1 className="text-[24px] font-extrabold text-[#0A3761] tracking-tight">
-          SEO 308 Redirects
+          SEO 308 Redirects — {moduleLabel}
         </h1>
         <p className="mt-1 text-[14px] text-slate-600">
-          Automatisch aangemaakt telkens wanneer een categorie-, product-, pagina- of blogslug wordt gewijzigd.
+          Automatisch geregistreerd per module telkens wanneer een URL-slug wordt gewijzigd.
         </p>
       </div>
 
@@ -44,9 +46,9 @@ export function RedirectsManager({
         <table className="w-full text-left border-collapse text-[13.5px]">
           <thead className="bg-[#F8FAFC] border-b border-slate-200 text-[12px] font-bold uppercase tracking-wider text-slate-500">
             <tr>
-              <th className="px-4 py-3">Type</th>
-              <th className="px-4 py-3">Van (oude slug)</th>
-              <th className="px-4 py-3">Naar (nieuwe slug)</th>
+              <th className="px-4 py-3">Module</th>
+              <th className="px-4 py-3">Van (oud pad)</th>
+              <th className="px-4 py-3">Naar (nieuw pad)</th>
               <th className="px-4 py-3">Datum</th>
               <th className="px-4 py-3 text-right">Actie</th>
             </tr>
@@ -55,25 +57,30 @@ export function RedirectsManager({
             {redirects.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                  Nog geen 308-redirects geregistreerd.
+                  Nog geen 308-redirects geregistreerd in deze module.
                 </td>
               </tr>
             ) : (
               redirects.map((r) => (
                 <tr key={r.id}>
-                  <td className="px-4 py-3 uppercase text-[11.5px] font-bold text-[#0A3761]">{r.entity_type}</td>
-                  <td className="px-4 py-3 font-mono text-[12.5px] text-rose-700">/{r.old_slug}</td>
+                  <td className="px-4 py-3 uppercase text-[11.5px] font-bold text-[#0A3761]">{r.module}</td>
+                  <td className="px-4 py-3 font-mono text-[12.5px] text-rose-700">{r.old_path}</td>
                   <td className="px-4 py-3 font-mono text-[12.5px] text-[#047857]">
                     <span className="inline-flex items-center gap-1.5">
                       <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                      /{r.new_slug}
+                      {r.new_path}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-slate-500 tabular-nums">
                     {new Date(r.created_at).toLocaleDateString('nl-NL')}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button type="button" onClick={() => handleDelete(r.id)} className="rounded-md border border-slate-200 p-1.5 text-slate-400 hover:border-rose-200 hover:text-rose-600" aria-label="Verwijder redirect">
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(r.id)}
+                      className="rounded-md border border-slate-200 p-1.5 text-slate-400 hover:border-rose-200 hover:text-rose-600"
+                      aria-label="Verwijder redirect"
+                    >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </td>
@@ -172,11 +179,13 @@ export function AdminSettings({
       <div className="rounded-xl border border-slate-200 bg-[#F0F4F8] p-5 text-[13px] text-slate-700 space-y-2">
         <div className="flex items-center gap-2 font-bold text-[#0A3761]">
           <ShieldCheck className="h-4 w-4 text-[#10B981]" />
-          <span>Productie &amp; Supabase migraties meegeleverd</span>
+          <span>Dual-Module Sitemaps &amp; Scheiding</span>
         </div>
-        <p>
-          In <code className="font-mono text-[12px]">supabase/migrations/0001_initial_schema.sql</code> en <code className="font-mono text-[12px]">supabase/seed.sql</code> vind je het volledige PostgreSQL-schema met RLS-regels en triggers. Stel <code className="font-mono text-[12px]">ADMIN_PASSWORD</code> en <code className="font-mono text-[12px]">SESSION_SECRET</code> in via de omgevingsvariabelen.
-        </p>
+        <ul className="list-disc list-inside space-y-1 text-[12.5px]">
+          <li>Price Comparison Sitemap: <code className="font-mono">/sitemap-comparison.xml</code></li>
+          <li>Gutscheine / Coupons Sitemap: <code className="font-mono">/gutscheine/sitemap.xml</code></li>
+          <li>Database migratie: <code className="font-mono">supabase/migrations/0001_initial_schema.sql</code> (<code className="font-mono">cmp_*</code> &amp; <code className="font-mono">cpn_*</code>)</li>
+        </ul>
       </div>
     </div>
   );

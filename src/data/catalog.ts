@@ -65,7 +65,6 @@ export const QUICK_FILTERS: { id: string; label: string; category?: CategoryItem
   { id: 'tuinmeubelen', label: 'Tuinmeubelen', category: 'tuinmeubelen' },
   { id: 'grasmaaiers', label: 'Grasmaaiers', category: 'grasmaaiers' },
   { id: 'barbecues', label: 'Barbecues', category: 'barbecues' },
-  { id: 'kortingscodes', label: 'Kortingscodes', scrollTo: 'kortingscodes' },
   { id: 'gereedschap', label: 'Gereedschap', category: 'klus' },
   { id: 'binnenmeubels', label: 'Binnenmeubels', category: 'wonen' },
   { id: 'smarthome', label: 'Smart Home', category: 'smarthome' },

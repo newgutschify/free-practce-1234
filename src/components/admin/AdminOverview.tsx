@@ -6,7 +6,6 @@ import {
   MousePointerClick,
   Package,
   Store,
-  Tag,
   TrendingDown,
 } from 'lucide-react';
 import { formatEur } from '../../lib/api';
@@ -16,7 +15,6 @@ export interface DashboardData {
     totalProducts: number;
     publishedProducts: number;
     activeOffers: number;
-    verifiedCoupons: number;
     totalCategories: number;
     draftBlogs: number;
     draftPages: number;
@@ -53,12 +51,11 @@ export function AdminOverview({ data, onNavigate }: AdminOverviewProps) {
   const { kpis } = data;
 
   const cards = [
-    { label: 'Producten', value: kpis.totalProducts, sub: `${kpis.publishedProducts} gepubliceerd`, icon: Package, tab: 'products', color: 'text-[#0A3761] bg-[#F0F4F8]' },
-    { label: 'Actieve winkelaanbiedingen', value: kpis.activeOffers, sub: 'Meerdere winkels per product', icon: Store, tab: 'products', color: 'text-[#047857] bg-[#ECFDF5]' },
-    { label: 'Geverifieerde coupons', value: kpis.verifiedCoupons, sub: 'Actief in etalage', icon: Tag, tab: 'coupons', color: 'text-[#C2410C] bg-[#FFF4EC]' },
-    { label: 'Categorieën & subs', value: kpis.totalCategories, sub: `${kpis.slugRedirects} SEO 308 redirects`, icon: FolderTree, tab: 'categories', color: 'text-[#0A3761] bg-sky-50' },
-    { label: 'Concept blogs & pagina’s', value: kpis.draftBlogs + kpis.draftPages, sub: `${kpis.draftBlogs} blogs · ${kpis.draftPages} pagina’s`, icon: FileText, tab: 'blog', color: 'text-indigo-700 bg-indigo-50' },
-    { label: 'Affiliate kliks (/go)', value: kpis.totalClicks, sub: 'Gelogd via /go/[offerId]', icon: MousePointerClick, tab: 'redirects', color: 'text-[#047857] bg-[#ECFDF5]' },
+    { label: 'Producten', value: kpis.totalProducts, sub: `${kpis.publishedProducts} gepubliceerd`, icon: Package, tab: 'cmp-products', color: 'text-[#0A3761] bg-[#F0F4F8]' },
+    { label: 'Actieve winkelaanbiedingen', value: kpis.activeOffers, sub: 'Meerdere winkels per product', icon: Store, tab: 'cmp-products', color: 'text-[#047857] bg-[#ECFDF5]' },
+    { label: 'Categorieën & subs', value: kpis.totalCategories, sub: `${kpis.slugRedirects} SEO 308 redirects`, icon: FolderTree, tab: 'cmp-categories', color: 'text-[#0A3761] bg-sky-50' },
+    { label: 'Concept blogs & pagina’s', value: kpis.draftBlogs + kpis.draftPages, sub: `${kpis.draftBlogs} blogs · ${kpis.draftPages} pagina’s`, icon: FileText, tab: 'cmp-blog', color: 'text-indigo-700 bg-indigo-50' },
+    { label: 'Offer kliks (/go/offer)', value: kpis.totalClicks, sub: 'Gelogd via /go/offer/[id]', icon: MousePointerClick, tab: 'cmp-redirects', color: 'text-[#047857] bg-[#ECFDF5]' },
   ];
 
   return (
@@ -66,24 +63,24 @@ export function AdminOverview({ data, onNavigate }: AdminOverviewProps) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-[24px] font-extrabold text-[#0A3761] tracking-tight">
-            Dashboard Overzicht
+            Price Comparison Overzicht
           </h1>
           <p className="mt-1 text-[14px] text-slate-600">
-            Direct inzicht in catalogus, prijsdalingen, kortingscodes, CSV-imports en SEO-status.
+            Beheer van Part 1 (<code className="font-mono text-[12px]">/</code> · <code className="font-mono text-[12px]">cmp_*</code> tabellen · <code className="font-mono text-[12px]">/sitemap-comparison.xml</code>).
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => onNavigate('import')}
+            onClick={() => onNavigate('cmp-import')}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-semibold text-[#0A3761] hover:bg-slate-50"
           >
             <FileSpreadsheet className="h-4 w-4 text-[#FF6600]" />
-            <span>CSV Importeren</span>
+            <span>Awin CSV Importeren</span>
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('products')}
+            onClick={() => onNavigate('cmp-products')}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6600] px-3.5 py-2 text-[13px] font-bold text-white hover:bg-[#E55B00]"
           >
             <Package className="h-4 w-4" />
@@ -92,7 +89,6 @@ export function AdminOverview({ data, onNavigate }: AdminOverviewProps) {
         </div>
       </div>
 
-      {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {cards.map((card) => {
           const Icon = card.icon;
@@ -118,9 +114,7 @@ export function AdminOverview({ data, onNavigate }: AdminOverviewProps) {
         })}
       </div>
 
-      {/* Two-column summary panels */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {/* Top price drops */}
         <div className="rounded-xl border border-[#E2E8F0] bg-white overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <h2 className="inline-flex items-center gap-2 text-[15px] font-bold text-[#0A3761]">
@@ -129,7 +123,7 @@ export function AdminOverview({ data, onNavigate }: AdminOverviewProps) {
             </h2>
             <button
               type="button"
-              onClick={() => onNavigate('products')}
+              onClick={() => onNavigate('cmp-products')}
               className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#FF6600] hover:underline"
             >
               <span>Beheer producten</span>
@@ -161,7 +155,6 @@ export function AdminOverview({ data, onNavigate }: AdminOverviewProps) {
           </div>
         </div>
 
-        {/* Recent CSV Imports */}
         <div className="rounded-xl border border-[#E2E8F0] bg-white overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <h2 className="inline-flex items-center gap-2 text-[15px] font-bold text-[#0A3761]">
@@ -170,7 +163,7 @@ export function AdminOverview({ data, onNavigate }: AdminOverviewProps) {
             </h2>
             <button
               type="button"
-              onClick={() => onNavigate('import')}
+              onClick={() => onNavigate('cmp-import')}
               className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#FF6600] hover:underline"
             >
               <span>Nieuwe import</span>

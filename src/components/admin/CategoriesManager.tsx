@@ -84,7 +84,7 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
       };
       if (editing) {
         const res = await apiRequest<{ redirectedFrom?: string | null }>(
-          `/api/admin/categories/${editing.id}`,
+          `/api/admin/comparison/categories/${editing.id}`,
           { method: 'PUT', body: JSON.stringify(payload) },
         );
         onToast(
@@ -93,7 +93,7 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
             : 'Categorie bijgewerkt.',
         );
       } else {
-        await apiRequest('/api/admin/categories', { method: 'POST', body: JSON.stringify(payload) });
+        await apiRequest('/api/admin/comparison/categories', { method: 'POST', body: JSON.stringify(payload) });
         onToast('Nieuwe categorie aangemaakt.');
       }
       setFormOpen(false);
@@ -107,7 +107,7 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
 
   const handleDelete = async (cat: AdminCategory) => {
     try {
-      await apiRequest(`/api/admin/categories/${cat.id}`, { method: 'DELETE' });
+      await apiRequest(`/api/admin/comparison/categories/${cat.id}`, { method: 'DELETE' });
       onToast(`Categorie "${cat.name_nl}" verwijderd.`);
       await onRefresh();
     } catch (err) {

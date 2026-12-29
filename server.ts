@@ -25,27 +25,32 @@ import {
   loadDb,
   newId,
   recalculateProductPrice,
-  recordSlugRedirect,
+  recordPathRedirect,
   saveDb,
   UPLOADS_DIR,
 } from './server/store.ts';
 import type {
   AvailabilityStatus,
+  CmpProductOfferRecord,
+  CmpProductRecord,
   ImportErrorRow,
-  ProductOfferRecord,
-  ProductRecord,
+  RedirectModule,
 } from './server/types.ts';
 import {
-  blogPostSchema,
   bootstrapSchema,
-  categorySchema,
   changePasswordSchema,
-  cmsPageSchema,
-  couponSchema,
-  csvImportCommitSchema,
+  cmpBlogPostSchema,
+  cmpCategorySchema,
+  cmpCmsPageSchema,
+  cmpCsvImportCommitSchema,
+  cmpMerchantSchema,
+  cmpProductSchema,
+  cpnBrandSchema,
+  cpnCategorySchema,
+  cpnCsvImportCommitSchema,
+  cpnDealSchema,
+  cpnPageSchema,
   loginSchema,
-  merchantSchema,
-  productSchema,
 } from './server/validation.ts';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -54,7 +59,6 @@ const isProduction =
   import.meta.url.includes('/dist-server/') ||
   import.meta.url.includes('\\dist-server\\');
 
-// Safe upload handlers (memory only, validated strictly before saving)
 const csvUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
@@ -71,6 +75,38 @@ const ALLOWED_IMAGE_EXT = new Map<string, string>([
   ['image/webp', '.webp'],
   ['image/gif', '.gif'],
 ]);
+
+function xmlEscape(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function getBaseOrigin(req: Request): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured.replace(/\/+$/, '');
+  }
+  const protoHeader = req.headers['x-forwarded-proto'];
+  const proto = typeof protoHeader === 'string' ? protoHeader.split(',')[0].trim() : req.protocol;
+  const hostHeader = req.headers['x-forwarded-host'] ?? req.headers.host ?? `localhost:${PORT}`;
+  const host = String(hostHeader).split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+function buildSitemapXml(entries: { loc: string; lastmod?: string; priority?: string }[]): string {
+  const body = entries
+    .map((entry) => {
+      const lastmod = entry.lastmod ? `<lastmod>${xmlEscape(entry.lastmod.slice(0, 10))}</lastmod>` : '';
+      const priority = entry.priority ? `<priority>${xmlEscape(entry.priority)}</priority>` : '';
+      return `<url><loc>${xmlEscape(entry.loc)}</loc>${lastmod}${priority}</url>`;
+    })
+    .join('\n  ');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  ${body}\n</urlset>\n`;
+}
 
 function detectAwinMapping(headers: string[]): Record<string, string> {
   const lower = new Map(headers.map((h) => [h.trim().toLowerCase(), h]));
@@ -98,18 +134,41 @@ function detectAwinMapping(headers: string[]): Record<string, string> {
   };
 }
 
+function detectCouponMapping(headers: string[]): Record<string, string> {
+  const lower = new Map(headers.map((h) => [h.trim().toLowerCase(), h]));
+  const pick = (...candidates: string[]) => {
+    for (const c of candidates) {
+      const match = lower.get(c.toLowerCase());
+      if (match) return match;
+    }
+    return '';
+  };
+  return {
+    brand_slug: pick('brand_slug', 'brand', 'merchant_slug', 'shop', 'store', 'marke'),
+    category_slug: pick('category_slug', 'category', 'kategorie', 'categorie'),
+    deal_type: pick('deal_type', 'type', 'art'),
+    title: pick('title', 'titel', 'headline', 'offer_title'),
+    description: pick('description', 'beschreibung', 'terms_short', 'desc'),
+    code: pick('code', 'coupon_code', 'voucher_code', 'gutscheincode'),
+    discount_badge: pick('discount_badge', 'discount', 'badge', 'rabatt', 'korting'),
+    min_spend_eur: pick('min_spend_eur', 'min_spend', 'mindestbestellwert'),
+    affiliate_url: pick('affiliate_url', 'url', 'link', 'deep_link'),
+    expires_at: pick('expires_at', 'expiry', 'valid_until', 'ablaufdatum'),
+    is_exclusive: pick('is_exclusive', 'exclusive', 'exklusiv'),
+    is_featured: pick('is_featured', 'featured'),
+  };
+}
+
 function parseEuroNumber(raw: string | undefined): number | null {
   if (!raw) return null;
-  const cleaned = raw
-    .replace(/[^\d,.-]/g, '')
-    .trim();
+  const cleaned = raw.replace(/[^\d,.-]/g, '').trim();
   if (!cleaned) return null;
-  // Handle European decimals (1.299,00 or 29,95)
   let normalized = cleaned;
   if (cleaned.includes(',') && cleaned.includes('.')) {
-    normalized = cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
-      ? cleaned.replace(/\./g, '').replace(',', '.')
-      : cleaned.replace(/,/g, '');
+    normalized =
+      cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
+        ? cleaned.replace(/\./g, '').replace(',', '.')
+        : cleaned.replace(/,/g, '');
   } else if (cleaned.includes(',')) {
     normalized = cleaned.replace(',', '.');
   }
@@ -126,13 +185,18 @@ function normalizeAvailability(raw: string | undefined): AvailabilityStatus {
   return 'in_stock';
 }
 
-function enrichProducts(db: ReturnType<typeof loadDb>) {
-  return db.products.map((product) => {
-    const offers = db.product_offers
+function parseBool(raw: string | undefined): boolean {
+  const v = (raw ?? '').trim().toLowerCase();
+  return v === 'true' || v === '1' || v === 'yes' || v === 'ja';
+}
+
+function enrichComparisonProducts(db: ReturnType<typeof loadDb>) {
+  return db.cmp_products.map((product) => {
+    const offers = db.cmp_product_offers
       .filter((o) => o.product_id === product.id)
       .sort((a, b) => a.price_eur + a.shipping_cost_eur - (b.price_eur + b.shipping_cost_eur))
       .map((o) => {
-        const merchant = db.merchants.find((m) => m.id === o.merchant_id);
+        const merchant = db.cmp_merchants.find((m) => m.id === o.merchant_id);
         return {
           ...o,
           merchant_name: merchant?.name ?? 'Winkel',
@@ -141,12 +205,16 @@ function enrichProducts(db: ReturnType<typeof loadDb>) {
         };
       });
 
-    const history = db.price_history
+    const history = db.cmp_price_history
       .filter((h) => h.product_id === product.id)
       .sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))
-      .map((h) => h.price_eur);
+      .map((h) => ({ price_eur: h.price_eur, recorded_at: h.recorded_at }));
 
-    const primaryCategory = db.categories.find((c) => c.id === product.primary_category_id);
+    const primaryCategory = db.cmp_categories.find((c) => c.id === product.primary_category_id);
+    const parentCategory = primaryCategory?.parent_id
+      ? db.cmp_categories.find((c) => c.id === primaryCategory.parent_id)
+      : null;
+
     const savingsAmount = Math.max(0, Math.round(product.original_price_eur - product.lowest_price_eur));
     const dropPercent =
       product.original_price_eur > 0
@@ -157,13 +225,35 @@ function enrichProducts(db: ReturnType<typeof loadDb>) {
       ...product,
       category_label: primaryCategory?.name_nl ?? 'Huis & Tuin',
       category_slug: primaryCategory?.slug ?? 'huis-tuin',
+      parent_category_slug: parentCategory?.slug ?? null,
       offers,
-      price_history: history.length > 0 ? history : [product.original_price_eur, product.lowest_price_eur],
+      price_history: history.length > 0
+        ? history.map((h) => h.price_eur)
+        : [product.original_price_eur, product.lowest_price_eur],
+      price_history_points: history,
       savings_amount: savingsAmount,
       drop_percent: dropPercent,
       store_count: offers.length,
     };
   });
+}
+
+function enrichCouponDeals(db: ReturnType<typeof loadDb>) {
+  return [...db.cpn_deals]
+    .sort((a, b) => a.priority - b.priority || b.click_count - a.click_count)
+    .map((deal) => {
+      const brand = db.cpn_brands.find((b) => b.id === deal.brand_id);
+      const cats = deal.category_ids
+        .map((cid) => db.cpn_categories.find((c) => c.id === cid))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c));
+      return {
+        ...deal,
+        brand_name: brand?.name ?? 'Shop',
+        brand_slug: brand?.slug ?? 'shop',
+        brand_logo_url: brand?.logo_url ?? null,
+        categories: cats.map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
+      };
+    });
 }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
@@ -191,6 +281,16 @@ function formatZodError(err: { issues: { path: PropertyKey[]; message: string }[
   return err.issues.map((i) => `${i.path.join('.') || 'veld'}: ${i.message}`).join(' · ');
 }
 
+function getCategoryPath(db: ReturnType<typeof loadDb>, catId: string): string {
+  const cat = db.cmp_categories.find((c) => c.id === catId);
+  if (!cat) return '/';
+  if (cat.parent_id) {
+    const parent = db.cmp_categories.find((c) => c.id === cat.parent_id);
+    if (parent) return `/category/${parent.slug}/${cat.slug}`;
+  }
+  return `/category/${cat.slug}`;
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
@@ -212,24 +312,27 @@ async function startServer() {
     res.sendFile(resolved);
   });
 
-  // Affiliate click tracking redirect: GET /go/:offerId
-  app.get('/go/:offerId', (req, res) => {
+  // ==========================================
+  // SEPARATE AFFILIATE REDIRECTS
+  // ==========================================
+  // Part 1: Price comparison offer redirect
+  const handleOfferRedirect = (req: Request, res: Response) => {
     const db = loadDb();
-    const offer = db.product_offers.find((o) => o.id === req.params.offerId);
+    const offer = db.cmp_product_offers.find((o) => o.id === req.params.offerId);
     if (!offer || !isSafeHttpUrl(offer.affiliate_url)) {
       res.status(404).send('Aanbieding niet gevonden.');
       return;
     }
-    const merchant = db.merchants.find((m) => m.id === offer.merchant_id);
-    db.affiliate_clicks.push({
+    const merchant = db.cmp_merchants.find((m) => m.id === offer.merchant_id);
+    db.cmp_affiliate_clicks.push({
       id: newId('clk'),
       offer_id: offer.id,
       merchant_id: offer.merchant_id,
       referrer: String(req.headers.referer ?? '').slice(0, 500),
       clicked_at: new Date().toISOString(),
     });
-    if (db.affiliate_clicks.length > 5000) {
-      db.affiliate_clicks = db.affiliate_clicks.slice(-5000);
+    if (db.cmp_affiliate_clicks.length > 5000) {
+      db.cmp_affiliate_clicks = db.cmp_affiliate_clicks.slice(-5000);
     }
     saveDb(db);
 
@@ -239,34 +342,108 @@ async function startServer() {
       target = `${target}${separator}${merchant.default_tracking_params}`;
     }
     res.redirect(302, target);
+  };
+  app.get('/go/offer/:offerId', handleOfferRedirect);
+  app.get('/go/:offerId', handleOfferRedirect);
+
+  // Part 2: Standalone Gutscheine coupon redirect
+  app.get('/gutscheine/go/:couponId', (req, res) => {
+    const db = loadDb();
+    const deal = db.cpn_deals.find((d) => d.id === req.params.couponId && d.is_active);
+    if (!deal || !isSafeHttpUrl(deal.affiliate_url)) {
+      res.status(404).send('Gutschein niet gevonden.');
+      return;
+    }
+    deal.click_count = (deal.click_count || 0) + 1;
+    saveDb(db);
+    res.redirect(302, deal.affiliate_url);
   });
 
-  // ==========================
-  // PUBLIC READ APIs
-  // ==========================
-  app.get('/api/public/catalog', (_req, res) => {
+  // ==========================================
+  // SEPARATE XML SITEMAPS (ZERO CROSS-LINKS)
+  // ==========================================
+  app.get('/sitemap-comparison.xml', (req, res) => {
     const db = loadDb();
-    const enrichedProducts = enrichProducts(db).filter((p) => p.status === 'published');
-    const publishedCategories = [...db.categories]
+    const base = getBaseOrigin(req);
+    const urls: { loc: string; lastmod?: string; priority?: string }[] = [
+      { loc: `${base}/`, priority: '1.0' },
+      { loc: `${base}/blog`, priority: '0.7' },
+    ];
+    for (const cat of db.cmp_categories.filter((c) => c.is_active)) {
+      urls.push({ loc: `${base}${getCategoryPath(db, cat.id)}`, priority: '0.8' });
+    }
+    for (const prod of db.cmp_products.filter((p) => p.status === 'published')) {
+      urls.push({
+        loc: `${base}/product/${prod.slug}`,
+        lastmod: prod.updated_at,
+        priority: '0.9',
+      });
+    }
+    for (const post of db.cmp_blog_posts.filter((b) => b.status === 'published')) {
+      urls.push({
+        loc: `${base}/blog/${post.slug}`,
+        lastmod: post.updated_at,
+        priority: '0.7',
+      });
+    }
+    for (const page of db.cmp_cms_pages.filter((p) => p.is_published)) {
+      urls.push({
+        loc: `${base}/${page.slug}`,
+        lastmod: page.updated_at,
+        priority: '0.5',
+      });
+    }
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.send(buildSitemapXml(urls));
+  });
+
+  app.get('/gutscheine/sitemap.xml', (req, res) => {
+    const db = loadDb();
+    const base = getBaseOrigin(req);
+    const urls: { loc: string; lastmod?: string; priority?: string }[] = [
+      { loc: `${base}/gutscheine`, priority: '1.0' },
+      { loc: `${base}/gutscheine/brands`, priority: '0.8' },
+    ];
+    for (const brand of db.cpn_brands.filter((b) => b.is_active)) {
+      urls.push({
+        loc: `${base}/gutscheine/brands/${brand.slug}`,
+        lastmod: brand.updated_at,
+        priority: '0.9',
+      });
+    }
+    for (const cat of db.cpn_categories.filter((c) => c.is_active)) {
+      urls.push({
+        loc: `${base}/gutscheine/category/${cat.slug}`,
+        priority: '0.8',
+      });
+    }
+    for (const page of db.cpn_pages.filter((p) => p.is_published)) {
+      urls.push({
+        loc: `${base}/gutscheine/${page.slug}`,
+        lastmod: page.updated_at,
+        priority: '0.5',
+      });
+    }
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.send(buildSitemapXml(urls));
+  });
+
+  // ==========================================
+  // SEPARATE PUBLIC READ APIs
+  // ==========================================
+  // Part 1: ONLY cmp_* data (zero coupons!)
+  app.get('/api/public/comparison', (_req, res) => {
+    const db = loadDb();
+    const enrichedProducts = enrichComparisonProducts(db).filter((p) => p.status === 'published');
+    const publishedCategories = [...db.cmp_categories]
       .filter((c) => c.is_active)
       .sort((a, b) => a.sort_order - b.sort_order);
 
-    const activeCoupons = db.coupons
-      .filter((c) => c.is_active)
-      .map((c) => {
-        const merchant = db.merchants.find((m) => m.id === c.merchant_id);
-        return {
-          ...c,
-          merchant_name: merchant?.name ?? 'Winkel',
-          merchant_slug: merchant?.slug ?? 'bol',
-        };
-      });
-
-    const publishedPages = db.cms_pages.filter((p) => p.is_published);
-    const publishedBlogs = db.blog_posts
+    const publishedPages = db.cmp_cms_pages.filter((p) => p.is_published);
+    const publishedBlogs = db.cmp_blog_posts
       .filter((b) => b.status === 'published')
       .map((post) => {
-        const category = db.categories.find((c) => c.id === post.category_id);
+        const category = db.cmp_categories.find((c) => c.id === post.category_id);
         const linkedProducts = post.product_ids
           .map((pid) => enrichedProducts.find((p) => p.id === pid))
           .filter(Boolean);
@@ -280,32 +457,68 @@ async function startServer() {
 
     res.json({
       categories: publishedCategories,
-      merchants: db.merchants.map((m) => ({
+      merchants: db.cmp_merchants.map((m) => ({
         ...m,
-        offer_count: db.product_offers.filter((o) => o.merchant_id === m.id).length,
+        offer_count: db.cmp_product_offers.filter((o) => o.merchant_id === m.id).length,
       })),
       products: enrichedProducts,
-      coupons: activeCoupons,
       cms_pages: publishedPages,
       blog_posts: publishedBlogs,
     });
   });
 
-  app.get('/api/public/resolve-slug', (req, res) => {
-    const type = String(req.query.type ?? '');
-    const slug = String(req.query.slug ?? '');
+  // Part 2: ONLY cpn_* data (zero products/merchants!)
+  app.get('/api/public/coupons', (_req, res) => {
     const db = loadDb();
-    const found = db.slug_redirects.find((r) => r.entity_type === type && r.old_slug === slug);
-    if (found) {
-      res.json({ redirect: true, status: 308, new_slug: found.new_slug });
-      return;
-    }
-    res.json({ redirect: false });
+    const activeBrands = db.cpn_brands
+      .filter((b) => b.is_active)
+      .map((b) => ({
+        ...b,
+        active_deal_count: db.cpn_deals.filter((d) => d.brand_id === b.id && d.is_active).length,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const activeCategories = [...db.cpn_categories]
+      .filter((c) => c.is_active)
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((c) => ({
+        ...c,
+        active_deal_count: db.cpn_deals.filter(
+          (d) => d.is_active && d.category_ids.includes(c.id),
+        ).length,
+      }));
+
+    const activeDeals = enrichCouponDeals(db).filter((d) => d.is_active);
+    const publishedPages = db.cpn_pages.filter((p) => p.is_published);
+
+    res.json({
+      brands: activeBrands,
+      categories: activeCategories,
+      deals: activeDeals,
+      pages: publishedPages,
+    });
   });
 
-  // ==========================
-  // ADMIN AUTH & SESSION
-  // ==========================
+  // Public click/vote feedback strictly on cpn_deals
+  app.post('/api/public/coupons/:id/vote', (req, res) => {
+    const db = loadDb();
+    const deal = db.cpn_deals.find((d) => d.id === req.params.id && d.is_active);
+    if (!deal) {
+      res.status(404).json({ error: 'Deal niet gevonden.' });
+      return;
+    }
+    const worked = Boolean(req.body?.worked);
+    deal.click_count = (deal.click_count || 0) + 1;
+    deal.success_rate = worked
+      ? Math.min(100, deal.success_rate || 96)
+      : Math.max(70, (deal.success_rate || 96) - 1);
+    saveDb(db);
+    res.json({ ok: true, click_count: deal.click_count, success_rate: deal.success_rate });
+  });
+
+  // ==========================================
+  // SHARED ADMIN AUTH & SESSION
+  // ==========================================
   app.get('/api/admin/session', (req, res) => {
     const db = loadDb();
     const needsSetup = db.admin_users.length === 0 && !process.env.ADMIN_PASSWORD;
@@ -440,34 +653,6 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // ==========================
-  // PROTECTED ADMIN DASHBOARD & CRUD
-  // ==========================
-  app.get('/api/admin/dashboard', requireAdmin, (_req, res) => {
-    const db = loadDb();
-    const enriched = enrichProducts(db);
-    const topDrops = [...enriched]
-      .sort((a, b) => b.drop_percent - a.drop_percent)
-      .slice(0, 5);
-
-    res.json({
-      kpis: {
-        totalProducts: db.products.length,
-        publishedProducts: db.products.filter((p) => p.status === 'published').length,
-        activeOffers: db.product_offers.filter((o) => o.availability_status !== 'out_of_stock').length,
-        verifiedCoupons: db.coupons.filter((c) => c.is_active && c.verified_at).length,
-        totalCategories: db.categories.length,
-        draftBlogs: db.blog_posts.filter((b) => b.status === 'draft').length,
-        draftPages: db.cms_pages.filter((p) => !p.is_published).length,
-        totalClicks: db.affiliate_clicks.length,
-        slugRedirects: db.slug_redirects.length,
-      },
-      recentImports: db.import_jobs.slice(0, 5),
-      topDrops,
-      recentClicks: db.affiliate_clicks.slice(-10).reverse(),
-    });
-  });
-
   app.post('/api/admin/upload-image', requireAdmin, imageUpload.single('image'), (req, res) => {
     const file = req.file;
     if (!file) {
@@ -489,21 +674,62 @@ async function startServer() {
     res.status(201).json({ url: `/uploads/${safeName}`, filename: safeName });
   });
 
-  // Categories
-  app.get('/api/admin/categories', requireAdmin, (_req, res) => {
+  // Shared Redirects (scoped by module: 'comparison' | 'coupons')
+  app.get('/api/admin/redirects', requireAdmin, (req, res) => {
     const db = loadDb();
-    res.json({ categories: [...db.categories].sort((a, b) => a.sort_order - b.sort_order) });
+    const mod = req.query.module as RedirectModule | undefined;
+    const filtered = mod === 'comparison' || mod === 'coupons'
+      ? db.slug_redirects.filter((r) => r.module === mod)
+      : db.slug_redirects;
+    res.json({ redirects: filtered });
   });
 
-  app.post('/api/admin/categories', requireAdmin, (req, res) => {
-    const parsed = categorySchema.safeParse(req.body);
+  app.delete('/api/admin/redirects/:id', requireAdmin, (req, res) => {
+    const db = loadDb();
+    db.slug_redirects = db.slug_redirects.filter((r) => r.id !== req.params.id);
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  // ==========================================
+  // ADMIN WORKSPACE 1: PRICE COMPARISON (cmp_*)
+  // ==========================================
+  app.get('/api/admin/comparison/dashboard', requireAdmin, (_req, res) => {
+    const db = loadDb();
+    const enriched = enrichComparisonProducts(db);
+    const topDrops = [...enriched].sort((a, b) => b.drop_percent - a.drop_percent).slice(0, 5);
+
+    res.json({
+      kpis: {
+        totalProducts: db.cmp_products.length,
+        publishedProducts: db.cmp_products.filter((p) => p.status === 'published').length,
+        activeOffers: db.cmp_product_offers.filter((o) => o.availability_status !== 'out_of_stock').length,
+        totalCategories: db.cmp_categories.length,
+        draftBlogs: db.cmp_blog_posts.filter((b) => b.status === 'draft').length,
+        draftPages: db.cmp_cms_pages.filter((p) => !p.is_published).length,
+        totalClicks: db.cmp_affiliate_clicks.length,
+        slugRedirects: db.slug_redirects.filter((r) => r.module === 'comparison').length,
+      },
+      recentImports: db.cmp_import_jobs.slice(0, 5),
+      topDrops,
+      recentClicks: db.cmp_affiliate_clicks.slice(-10).reverse(),
+    });
+  });
+
+  // cmp_categories
+  app.get('/api/admin/comparison/categories', requireAdmin, (_req, res) => {
+    const db = loadDb();
+    res.json({ categories: [...db.cmp_categories].sort((a, b) => a.sort_order - b.sort_order) });
+  });
+
+  app.post('/api/admin/comparison/categories', requireAdmin, (req, res) => {
+    const parsed = cmpCategorySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const existingSlugs = new Set(db.categories.map((c) => c.slug));
-    const slug = ensureUniqueSlug(existingSlugs, parsed.data.slug ?? '', parsed.data.name_nl);
+    const slug = ensureUniqueSlug(new Set(db.cmp_categories.map((c) => c.slug)), parsed.data.slug ?? '', parsed.data.name_nl);
     const created = {
       id: newId('cat'),
       name_nl: parsed.data.name_nl,
@@ -517,32 +743,32 @@ async function startServer() {
       is_active: parsed.data.is_active,
       created_at: new Date().toISOString(),
     };
-    db.categories.push(created);
+    db.cmp_categories.push(created);
     saveDb(db);
     res.status(201).json({ category: created });
   });
 
-  app.put('/api/admin/categories/:id', requireAdmin, (req, res) => {
-    const parsed = categorySchema.safeParse(req.body);
+  app.put('/api/admin/comparison/categories/:id', requireAdmin, (req, res) => {
+    const parsed = cmpCategorySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const cat = db.categories.find((c) => c.id === req.params.id);
+    const cat = db.cmp_categories.find((c) => c.id === req.params.id);
     if (!cat) {
       res.status(404).json({ error: 'Categorie niet gevonden.' });
       return;
     }
-    const otherSlugs = new Set(db.categories.filter((c) => c.id !== cat.id).map((c) => c.slug));
-    const nextSlugRaw = parsed.data.slug ? slugifyNl(parsed.data.slug) : cat.slug;
-    if (otherSlugs.has(nextSlugRaw)) {
-      res.status(409).json({ error: `Slug "${nextSlugRaw}" is al in gebruik door een andere categorie.` });
+    const otherSlugs = new Set(db.cmp_categories.filter((c) => c.id !== cat.id).map((c) => c.slug));
+    const nextSlug = parsed.data.slug ? slugifyNl(parsed.data.slug) : cat.slug;
+    if (otherSlugs.has(nextSlug)) {
+      res.status(409).json({ error: `Slug "${nextSlug}" is al in gebruik.` });
       return;
     }
-    const oldSlug = cat.slug;
+    const oldPath = getCategoryPath(db, cat.id);
     cat.name_nl = parsed.data.name_nl;
-    cat.slug = nextSlugRaw;
+    cat.slug = nextSlug;
     cat.parent_id = parsed.data.parent_id === cat.id ? null : parsed.data.parent_id || null;
     cat.description_nl = parsed.data.description_nl;
     cat.icon_name = parsed.data.icon_name;
@@ -550,44 +776,43 @@ async function startServer() {
     cat.meta_description = parsed.data.meta_description;
     cat.sort_order = parsed.data.sort_order;
     cat.is_active = parsed.data.is_active;
-
-    if (oldSlug !== cat.slug) {
-      recordSlugRedirect(db, 'category', oldSlug, cat.slug);
+    const newPath = getCategoryPath(db, cat.id);
+    if (oldPath !== newPath) {
+      recordPathRedirect(db, 'comparison', oldPath, newPath);
     }
     saveDb(db);
-    res.json({ category: cat, redirectedFrom: oldSlug !== cat.slug ? oldSlug : null });
+    res.json({ category: cat, redirectedFrom: oldPath !== newPath ? oldPath : null });
   });
 
-  app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/comparison/categories/:id', requireAdmin, (req, res) => {
     const db = loadDb();
     const id = req.params.id;
-    const usedByProducts = db.products.some((p) => p.primary_category_id === id);
-    if (usedByProducts) {
+    if (db.cmp_products.some((p) => p.primary_category_id === id)) {
       res.status(409).json({ error: 'Categorie bevat nog producten. Verplaats eerst de producten.' });
       return;
     }
-    db.categories = db.categories.filter((c) => c.id !== id);
-    for (const c of db.categories) {
+    db.cmp_categories = db.cmp_categories.filter((c) => c.id !== id);
+    for (const c of db.cmp_categories) {
       if (c.parent_id === id) c.parent_id = null;
     }
     saveDb(db);
     res.json({ ok: true });
   });
 
-  // Merchants
-  app.get('/api/admin/merchants', requireAdmin, (_req, res) => {
+  // cmp_merchants
+  app.get('/api/admin/comparison/merchants', requireAdmin, (_req, res) => {
     const db = loadDb();
-    res.json({ merchants: db.merchants });
+    res.json({ merchants: db.cmp_merchants });
   });
 
-  app.post('/api/admin/merchants', requireAdmin, (req, res) => {
-    const parsed = merchantSchema.safeParse(req.body);
+  app.post('/api/admin/comparison/merchants', requireAdmin, (req, res) => {
+    const parsed = cmpMerchantSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const slug = ensureUniqueSlug(new Set(db.merchants.map((m) => m.slug)), parsed.data.slug ?? '', parsed.data.name);
+    const slug = ensureUniqueSlug(new Set(db.cmp_merchants.map((m) => m.slug)), parsed.data.slug ?? '', parsed.data.name);
     const created = {
       id: slug,
       name: parsed.data.name,
@@ -599,35 +824,28 @@ async function startServer() {
       rating: parsed.data.rating,
       created_at: new Date().toISOString(),
     };
-    db.merchants.push(created);
+    db.cmp_merchants.push(created);
     saveDb(db);
     res.status(201).json({ merchant: created });
   });
 
-  // Products & Multi-Merchant Offers
-  app.get('/api/admin/products', requireAdmin, (_req, res) => {
+  // cmp_products
+  app.get('/api/admin/comparison/products', requireAdmin, (_req, res) => {
     const db = loadDb();
-    res.json({ products: enrichProducts(db) });
+    res.json({ products: enrichComparisonProducts(db) });
   });
 
-  app.post('/api/admin/products', requireAdmin, (req, res) => {
-    const parsed = productSchema.safeParse(req.body);
+  app.post('/api/admin/comparison/products', requireAdmin, (req, res) => {
+    const parsed = cmpProductSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const slug = ensureUniqueSlug(
-      new Set(db.products.map((p) => p.slug)),
-      parsed.data.slug ?? '',
-      parsed.data.title_nl,
-    );
+    const slug = ensureUniqueSlug(new Set(db.cmp_products.map((p) => p.slug)), parsed.data.slug ?? '', parsed.data.title_nl);
     const now = new Date().toISOString();
     const productId = newId('prod');
-    const categoryIds = Array.from(
-      new Set([parsed.data.primary_category_id, ...parsed.data.category_ids]),
-    );
-    const created: ProductRecord = {
+    const created: CmpProductRecord = {
       id: productId,
       title_nl: parsed.data.title_nl,
       slug,
@@ -639,7 +857,7 @@ async function startServer() {
       gallery_urls: parsed.data.gallery_urls,
       specs: parsed.data.specs,
       primary_category_id: parsed.data.primary_category_id,
-      category_ids: categoryIds,
+      category_ids: Array.from(new Set([parsed.data.primary_category_id, ...parsed.data.category_ids])),
       lowest_price_eur: parsed.data.original_price_eur ?? 0,
       original_price_eur: parsed.data.original_price_eur ?? 0,
       rating_avg: parsed.data.rating_avg,
@@ -649,11 +867,10 @@ async function startServer() {
       created_at: now,
       updated_at: now,
     };
-    db.products.unshift(created);
-
-    if (parsed.data.offers && parsed.data.offers.length > 0) {
+    db.cmp_products.unshift(created);
+    if (parsed.data.offers?.length) {
       for (const off of parsed.data.offers) {
-        const offer: ProductOfferRecord = {
+        const offer: CmpProductOfferRecord = {
           id: off.id || newId('off'),
           product_id: productId,
           merchant_id: off.merchant_id,
@@ -666,8 +883,8 @@ async function startServer() {
           affiliate_url: off.affiliate_url,
           last_synced_at: now,
         };
-        db.product_offers.push(offer);
-        db.price_history.push({
+        db.cmp_product_offers.push(offer);
+        db.cmp_price_history.push({
           id: newId('ph'),
           product_id: productId,
           merchant_id: off.merchant_id,
@@ -677,25 +894,23 @@ async function startServer() {
       }
       recalculateProductPrice(db, productId);
     }
-
     saveDb(db);
-    const enriched = enrichProducts(db).find((p) => p.id === productId);
-    res.status(201).json({ product: enriched });
+    res.status(201).json({ product: enrichComparisonProducts(db).find((p) => p.id === productId) });
   });
 
-  app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
-    const parsed = productSchema.safeParse(req.body);
+  app.put('/api/admin/comparison/products/:id', requireAdmin, (req, res) => {
+    const parsed = cmpProductSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const product = db.products.find((p) => p.id === req.params.id);
+    const product = db.cmp_products.find((p) => p.id === req.params.id);
     if (!product) {
       res.status(404).json({ error: 'Product niet gevonden.' });
       return;
     }
-    const otherSlugs = new Set(db.products.filter((p) => p.id !== product.id).map((p) => p.slug));
+    const otherSlugs = new Set(db.cmp_products.filter((p) => p.id !== product.id).map((p) => p.slug));
     const nextSlug = parsed.data.slug ? slugifyNl(parsed.data.slug) : product.slug;
     if (otherSlugs.has(nextSlug)) {
       res.status(409).json({ error: `Slug "${nextSlug}" is al in gebruik.` });
@@ -703,7 +918,6 @@ async function startServer() {
     }
     const oldSlug = product.slug;
     const now = new Date().toISOString();
-
     product.title_nl = parsed.data.title_nl;
     product.slug = nextSlug;
     product.brand = parsed.data.brand;
@@ -714,9 +928,7 @@ async function startServer() {
     product.gallery_urls = parsed.data.gallery_urls;
     product.specs = parsed.data.specs;
     product.primary_category_id = parsed.data.primary_category_id;
-    product.category_ids = Array.from(
-      new Set([parsed.data.primary_category_id, ...parsed.data.category_ids]),
-    );
+    product.category_ids = Array.from(new Set([parsed.data.primary_category_id, ...parsed.data.category_ids]));
     if (typeof parsed.data.original_price_eur === 'number') {
       product.original_price_eur = parsed.data.original_price_eur;
     }
@@ -727,16 +939,16 @@ async function startServer() {
     product.updated_at = now;
 
     if (oldSlug !== product.slug) {
-      recordSlugRedirect(db, 'product', oldSlug, product.slug);
+      recordPathRedirect(db, 'comparison', `/product/${oldSlug}`, `/product/${product.slug}`);
     }
 
     if (parsed.data.offers) {
-      const existingOffers = db.product_offers.filter((o) => o.product_id === product.id);
-      const remaining = db.product_offers.filter((o) => o.product_id !== product.id);
-      const nextOffers: ProductOfferRecord[] = parsed.data.offers.map((off) => {
+      const existingOffers = db.cmp_product_offers.filter((o) => o.product_id === product.id);
+      const remaining = db.cmp_product_offers.filter((o) => o.product_id !== product.id);
+      const nextOffers: CmpProductOfferRecord[] = parsed.data.offers.map((off) => {
         const prev = existingOffers.find((e) => e.id === off.id);
         if (!prev || prev.price_eur !== off.price_eur) {
-          db.price_history.push({
+          db.cmp_price_history.push({
             id: newId('ph'),
             product_id: product.id,
             merchant_id: off.merchant_id,
@@ -758,114 +970,43 @@ async function startServer() {
           last_synced_at: now,
         };
       });
-      db.product_offers = [...remaining, ...nextOffers];
+      db.cmp_product_offers = [...remaining, ...nextOffers];
       recalculateProductPrice(db, product.id);
     }
 
     saveDb(db);
-    const enriched = enrichProducts(db).find((p) => p.id === product.id);
-    res.json({ product: enriched, redirectedFrom: oldSlug !== product.slug ? oldSlug : null });
+    res.json({
+      product: enrichComparisonProducts(db).find((p) => p.id === product.id),
+      redirectedFrom: oldSlug !== product.slug ? `/product/${oldSlug}` : null,
+    });
   });
 
-  app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/comparison/products/:id', requireAdmin, (req, res) => {
     const db = loadDb();
     const id = req.params.id;
-    db.products = db.products.filter((p) => p.id !== id);
-    db.product_offers = db.product_offers.filter((o) => o.product_id !== id);
-    db.price_history = db.price_history.filter((h) => h.product_id !== id);
-    for (const post of db.blog_posts) {
+    db.cmp_products = db.cmp_products.filter((p) => p.id !== id);
+    db.cmp_product_offers = db.cmp_product_offers.filter((o) => o.product_id !== id);
+    db.cmp_price_history = db.cmp_price_history.filter((h) => h.product_id !== id);
+    for (const post of db.cmp_blog_posts) {
       post.product_ids = post.product_ids.filter((pid) => pid !== id);
     }
     saveDb(db);
     res.json({ ok: true });
   });
 
-  // Coupons CRUD
-  app.get('/api/admin/coupons', requireAdmin, (_req, res) => {
-    const db = loadDb();
-    res.json({ coupons: db.coupons });
+  // cmp_cms_pages
+  app.get('/api/admin/comparison/cms-pages', requireAdmin, (_req, res) => {
+    res.json({ pages: loadDb().cmp_cms_pages });
   });
 
-  app.post('/api/admin/coupons', requireAdmin, (req, res) => {
-    const parsed = couponSchema.safeParse(req.body);
+  app.post('/api/admin/comparison/cms-pages', requireAdmin, (req, res) => {
+    const parsed = cmpCmsPageSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const now = new Date().toISOString();
-    const created = {
-      id: newId('cpn'),
-      merchant_id: parsed.data.merchant_id,
-      title_nl: parsed.data.title_nl,
-      description_nl: parsed.data.description_nl,
-      code: parsed.data.code?.trim() || null,
-      discount_label: parsed.data.discount_label,
-      min_spend_eur: parsed.data.min_spend_eur ?? null,
-      affiliate_url: parsed.data.affiliate_url,
-      category_id: parsed.data.category_id || null,
-      verified_at: now,
-      expires_at: parsed.data.expires_at || null,
-      is_active: parsed.data.is_active,
-      used_count: 0,
-      success_rate: 100,
-      terms: parsed.data.terms,
-      created_at: now,
-    };
-    db.coupons.unshift(created);
-    saveDb(db);
-    res.status(201).json({ coupon: created });
-  });
-
-  app.put('/api/admin/coupons/:id', requireAdmin, (req, res) => {
-    const parsed = couponSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: formatZodError(parsed.error) });
-      return;
-    }
-    const db = loadDb();
-    const coupon = db.coupons.find((c) => c.id === req.params.id);
-    if (!coupon) {
-      res.status(404).json({ error: 'Kortingscode niet gevonden.' });
-      return;
-    }
-    coupon.merchant_id = parsed.data.merchant_id;
-    coupon.title_nl = parsed.data.title_nl;
-    coupon.description_nl = parsed.data.description_nl;
-    coupon.code = parsed.data.code?.trim() || null;
-    coupon.discount_label = parsed.data.discount_label;
-    coupon.min_spend_eur = parsed.data.min_spend_eur ?? null;
-    coupon.affiliate_url = parsed.data.affiliate_url;
-    coupon.category_id = parsed.data.category_id || null;
-    coupon.expires_at = parsed.data.expires_at || null;
-    coupon.is_active = parsed.data.is_active;
-    coupon.terms = parsed.data.terms;
-    coupon.verified_at = new Date().toISOString();
-    saveDb(db);
-    res.json({ coupon });
-  });
-
-  app.delete('/api/admin/coupons/:id', requireAdmin, (req, res) => {
-    const db = loadDb();
-    db.coupons = db.coupons.filter((c) => c.id !== req.params.id);
-    saveDb(db);
-    res.json({ ok: true });
-  });
-
-  // CMS Pages CRUD
-  app.get('/api/admin/cms-pages', requireAdmin, (_req, res) => {
-    const db = loadDb();
-    res.json({ pages: db.cms_pages });
-  });
-
-  app.post('/api/admin/cms-pages', requireAdmin, (req, res) => {
-    const parsed = cmsPageSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: formatZodError(parsed.error) });
-      return;
-    }
-    const db = loadDb();
-    const slug = ensureUniqueSlug(new Set(db.cms_pages.map((p) => p.slug)), parsed.data.slug ?? '', parsed.data.title_nl);
+    const slug = ensureUniqueSlug(new Set(db.cmp_cms_pages.map((p) => p.slug)), parsed.data.slug ?? '', parsed.data.title_nl);
     const created = {
       id: newId('page'),
       title_nl: parsed.data.title_nl,
@@ -876,24 +1017,24 @@ async function startServer() {
       is_published: parsed.data.is_published,
       updated_at: new Date().toISOString(),
     };
-    db.cms_pages.push(created);
+    db.cmp_cms_pages.push(created);
     saveDb(db);
     res.status(201).json({ page: created });
   });
 
-  app.put('/api/admin/cms-pages/:id', requireAdmin, (req, res) => {
-    const parsed = cmsPageSchema.safeParse(req.body);
+  app.put('/api/admin/comparison/cms-pages/:id', requireAdmin, (req, res) => {
+    const parsed = cmpCmsPageSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const page = db.cms_pages.find((p) => p.id === req.params.id);
+    const page = db.cmp_cms_pages.find((p) => p.id === req.params.id);
     if (!page) {
       res.status(404).json({ error: 'Pagina niet gevonden.' });
       return;
     }
-    const otherSlugs = new Set(db.cms_pages.filter((p) => p.id !== page.id).map((p) => p.slug));
+    const otherSlugs = new Set(db.cmp_cms_pages.filter((p) => p.id !== page.id).map((p) => p.slug));
     const nextSlug = parsed.data.slug ? slugifyNl(parsed.data.slug) : page.slug;
     if (otherSlugs.has(nextSlug)) {
       res.status(409).json({ error: `Slug "${nextSlug}" bestaat al.` });
@@ -907,35 +1048,33 @@ async function startServer() {
     page.meta_description = parsed.data.meta_description;
     page.is_published = parsed.data.is_published;
     page.updated_at = new Date().toISOString();
-
     if (oldSlug !== page.slug) {
-      recordSlugRedirect(db, 'page', oldSlug, page.slug);
+      recordPathRedirect(db, 'comparison', `/${oldSlug}`, `/${page.slug}`);
     }
     saveDb(db);
-    res.json({ page, redirectedFrom: oldSlug !== page.slug ? oldSlug : null });
+    res.json({ page, redirectedFrom: oldSlug !== page.slug ? `/${oldSlug}` : null });
   });
 
-  app.delete('/api/admin/cms-pages/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/comparison/cms-pages/:id', requireAdmin, (req, res) => {
     const db = loadDb();
-    db.cms_pages = db.cms_pages.filter((p) => p.id !== req.params.id);
+    db.cmp_cms_pages = db.cmp_cms_pages.filter((p) => p.id !== req.params.id);
     saveDb(db);
     res.json({ ok: true });
   });
 
-  // Blog Posts CRUD (Category + Product linking)
-  app.get('/api/admin/blog-posts', requireAdmin, (_req, res) => {
-    const db = loadDb();
-    res.json({ posts: db.blog_posts });
+  // cmp_blog_posts
+  app.get('/api/admin/comparison/blog-posts', requireAdmin, (_req, res) => {
+    res.json({ posts: loadDb().cmp_blog_posts });
   });
 
-  app.post('/api/admin/blog-posts', requireAdmin, (req, res) => {
-    const parsed = blogPostSchema.safeParse(req.body);
+  app.post('/api/admin/comparison/blog-posts', requireAdmin, (req, res) => {
+    const parsed = cmpBlogPostSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const slug = ensureUniqueSlug(new Set(db.blog_posts.map((b) => b.slug)), parsed.data.slug ?? '', parsed.data.title_nl);
+    const slug = ensureUniqueSlug(new Set(db.cmp_blog_posts.map((b) => b.slug)), parsed.data.slug ?? '', parsed.data.title_nl);
     const now = new Date().toISOString();
     const created = {
       id: newId('blog'),
@@ -952,24 +1091,24 @@ async function startServer() {
       published_at: parsed.data.status === 'published' ? now : null,
       updated_at: now,
     };
-    db.blog_posts.unshift(created);
+    db.cmp_blog_posts.unshift(created);
     saveDb(db);
     res.status(201).json({ post: created });
   });
 
-  app.put('/api/admin/blog-posts/:id', requireAdmin, (req, res) => {
-    const parsed = blogPostSchema.safeParse(req.body);
+  app.put('/api/admin/comparison/blog-posts/:id', requireAdmin, (req, res) => {
+    const parsed = cmpBlogPostSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
     const db = loadDb();
-    const post = db.blog_posts.find((b) => b.id === req.params.id);
+    const post = db.cmp_blog_posts.find((b) => b.id === req.params.id);
     if (!post) {
       res.status(404).json({ error: 'Blogartikel niet gevonden.' });
       return;
     }
-    const otherSlugs = new Set(db.blog_posts.filter((b) => b.id !== post.id).map((b) => b.slug));
+    const otherSlugs = new Set(db.cmp_blog_posts.filter((b) => b.id !== post.id).map((b) => b.slug));
     const nextSlug = parsed.data.slug ? slugifyNl(parsed.data.slug) : post.slug;
     if (otherSlugs.has(nextSlug)) {
       res.status(409).json({ error: `Slug "${nextSlug}" is al in gebruik.` });
@@ -986,80 +1125,57 @@ async function startServer() {
     post.product_ids = parsed.data.product_ids;
     post.meta_title = parsed.data.meta_title;
     post.meta_description = parsed.data.meta_description;
-    if (parsed.data.status === 'published' && !post.published_at) {
-      post.published_at = now;
-    }
+    if (parsed.data.status === 'published' && !post.published_at) post.published_at = now;
     post.status = parsed.data.status;
     post.updated_at = now;
-
     if (oldSlug !== post.slug) {
-      recordSlugRedirect(db, 'blog', oldSlug, post.slug);
+      recordPathRedirect(db, 'comparison', `/blog/${oldSlug}`, `/blog/${post.slug}`);
     }
     saveDb(db);
-    res.json({ post, redirectedFrom: oldSlug !== post.slug ? oldSlug : null });
+    res.json({ post, redirectedFrom: oldSlug !== post.slug ? `/blog/${oldSlug}` : null });
   });
 
-  app.delete('/api/admin/blog-posts/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/comparison/blog-posts/:id', requireAdmin, (req, res) => {
     const db = loadDb();
-    db.blog_posts = db.blog_posts.filter((b) => b.id !== req.params.id);
+    db.cmp_blog_posts = db.cmp_blog_posts.filter((b) => b.id !== req.params.id);
     saveDb(db);
     res.json({ ok: true });
   });
 
-  // Redirects management
-  app.get('/api/admin/redirects', requireAdmin, (_req, res) => {
-    const db = loadDb();
-    res.json({ redirects: db.slug_redirects });
+  // cmp_import_jobs (Awin / custom CSV)
+  app.get('/api/admin/comparison/import-jobs', requireAdmin, (_req, res) => {
+    res.json({ jobs: loadDb().cmp_import_jobs });
   });
 
-  app.delete('/api/admin/redirects/:id', requireAdmin, (req, res) => {
-    const db = loadDb();
-    db.slug_redirects = db.slug_redirects.filter((r) => r.id !== req.params.id);
-    saveDb(db);
-    res.json({ ok: true });
-  });
-
-  // ==========================
-  // AWIN & MULTI-PLATFORM CSV IMPORT ENGINE
-  // ==========================
-  app.get('/api/admin/import-jobs', requireAdmin, (_req, res) => {
-    const db = loadDb();
-    res.json({ jobs: db.import_jobs });
-  });
-
-  app.get('/api/admin/import-jobs/:id/errors.csv', requireAdmin, (req, res) => {
-    const db = loadDb();
-    const job = db.import_jobs.find((j) => j.id === req.params.id);
+  app.get('/api/admin/comparison/import-jobs/:id/errors.csv', requireAdmin, (req, res) => {
+    const job = loadDb().cmp_import_jobs.find((j) => j.id === req.params.id);
     if (!job) {
       res.status(404).send('Importjob niet gevonden.');
       return;
     }
-    const header = 'Rij,Reden,Voorbeeld';
-    const lines = job.errors.map(
-      (e) => `${csvEscape(e.row)},${csvEscape(e.reason)},${csvEscape(e.raw_preview)}`,
-    );
+    const lines = [
+      'Rij,Reden,Voorbeeld',
+      ...job.errors.map((e) => `${csvEscape(e.row)},${csvEscape(e.reason)},${csvEscape(e.raw_preview)}`),
+    ];
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="fouten-${slugifyNl(job.file_name)}.csv"`);
-    res.send([header, ...lines].join('\n'));
+    res.setHeader('Content-Disposition', `attachment; filename="cmp-fouten-${slugifyNl(job.file_name)}.csv"`);
+    res.send(lines.join('\n'));
   });
 
-  app.post('/api/admin/csv/preview', requireAdmin, csvUpload.single('file'), (req, res) => {
+  app.post('/api/admin/comparison/csv/preview', requireAdmin, csvUpload.single('file'), (req, res) => {
     const file = req.file;
     if (!file) {
       res.status(400).json({ error: 'Selecteer een .csv of .tsv bestand.' });
       return;
     }
-    const text = file.buffer.toString('utf8');
-    const parsed = Papa.parse<Record<string, string>>(text, {
+    const parsed = Papa.parse<Record<string, string>>(file.buffer.toString('utf8'), {
       header: true,
       skipEmptyLines: true,
       transformHeader: (h) => h.trim(),
     });
     const headers = parsed.meta.fields ?? [];
     const rows = parsed.data.slice(0, 10_000);
-    const detectedMapping = detectAwinMapping(headers);
     const isAwin = headers.some((h) => h.toLowerCase().startsWith('aw_'));
-
     res.json({
       file_name: file.originalname,
       network_name: isAwin ? 'awin' : 'custom_csv',
@@ -1067,38 +1183,35 @@ async function startServer() {
       total_rows: rows.length,
       preview_rows: rows.slice(0, 20),
       all_rows: rows,
-      suggested_mapping: detectedMapping,
+      suggested_mapping: detectAwinMapping(headers),
     });
   });
 
-  app.post('/api/admin/csv/commit', requireAdmin, (req, res) => {
-    const parsed = csvImportCommitSchema.safeParse(req.body);
+  app.post('/api/admin/comparison/csv/commit', requireAdmin, (req, res) => {
+    const parsed = cmpCsvImportCommitSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
       return;
     }
-
     const db = loadDb();
     const { network_name, file_name, target_category_id, conflict_mode, mapping, rows } = parsed.data;
-    const targetCategory = db.categories.find((c) => c.id === target_category_id);
+    const targetCategory = db.cmp_categories.find((c) => c.id === target_category_id);
     if (!targetCategory) {
       res.status(400).json({ error: 'Doelcategorie bestaat niet.' });
       return;
     }
-
     let inserted = 0;
     let updated = 0;
     let skipped = 0;
     const errors: ImportErrorRow[] = [];
     const now = new Date().toISOString();
-
     const getVal = (row: Record<string, string>, field: string) => {
       const col = mapping[field];
       return col ? String(row[col] ?? '').trim() : '';
     };
 
     rows.forEach((row, index) => {
-      const rowNum = index + 2; // +1 header, +1 1-indexed
+      const rowNum = index + 2;
       const title = getVal(row, 'title_nl');
       const price = parseEuroNumber(getVal(row, 'price_eur'));
       const rawUrl = getVal(row, 'affiliate_url');
@@ -1120,15 +1233,14 @@ async function startServer() {
         errors.push({ row: rowNum, reason: 'Ongeldige prijswaarde', raw_preview: `${title} (${getVal(row, 'price_eur')})` });
         return;
       }
-      const safeUrl = rawUrl && isSafeHttpUrl(rawUrl) ? rawUrl : 'https://www.bol.com';
       if (rawUrl && !isSafeHttpUrl(rawUrl)) {
         errors.push({ row: rowNum, reason: 'Onveilige affiliate URL', raw_preview: rawUrl.slice(0, 120) });
         return;
       }
+      const safeUrl = rawUrl || 'https://www.bol.com';
 
-      // Ensure merchant exists
       const mSlug = slugifyNl(merchantName) || 'partnerwinkel';
-      let merchant = db.merchants.find(
+      let merchant = db.cmp_merchants.find(
         (m) => m.slug === mSlug || m.name.toLowerCase() === merchantName.toLowerCase(),
       );
       if (!merchant) {
@@ -1143,18 +1255,13 @@ async function startServer() {
           rating: 4.5,
           created_at: now,
         };
-        db.merchants.push(merchant);
+        db.cmp_merchants.push(merchant);
       }
 
-      // Match existing product by EAN/GTIN or external ID
-      let product = ean
-        ? db.products.find((p) => p.ean_gtin && p.ean_gtin === ean)
-        : undefined;
+      let product = ean ? db.cmp_products.find((p) => p.ean_gtin && p.ean_gtin === ean) : undefined;
       if (!product && externalId) {
-        const matchedOffer = db.product_offers.find((o) => o.external_product_id === externalId);
-        if (matchedOffer) {
-          product = db.products.find((p) => p.id === matchedOffer.product_id);
-        }
+        const matchedOffer = db.cmp_product_offers.find((o) => o.external_product_id === externalId);
+        if (matchedOffer) product = db.cmp_products.find((p) => p.id === matchedOffer.product_id);
       }
 
       if (product) {
@@ -1163,14 +1270,12 @@ async function startServer() {
           return;
         }
         updated += 1;
-        if (imageUrl && !product.image_url && isSafeHttpUrl(imageUrl)) {
-          product.image_url = imageUrl;
-        }
+        if (imageUrl && !product.image_url && isSafeHttpUrl(imageUrl)) product.image_url = imageUrl;
         if (brand && !product.brand) product.brand = brand.toUpperCase();
         product.updated_at = now;
       } else {
         inserted += 1;
-        const slug = ensureUniqueSlug(new Set(db.products.map((p) => p.slug)), title, 'product');
+        const slug = ensureUniqueSlug(new Set(db.cmp_products.map((p) => p.slug)), title, 'product');
         product = {
           id: newId('prod'),
           title_nl: title,
@@ -1193,14 +1298,11 @@ async function startServer() {
           created_at: now,
           updated_at: now,
         };
-        db.products.unshift(product);
+        db.cmp_products.unshift(product);
       }
 
-      // Upsert offer for this merchant + product
-      const existingOffer = db.product_offers.find(
-        (o) =>
-          o.product_id === product.id &&
-          (o.merchant_id === merchant.id || (externalId && o.external_product_id === externalId)),
+      const existingOffer = db.cmp_product_offers.find(
+        (o) => o.product_id === product.id && (o.merchant_id === merchant.id || (externalId && o.external_product_id === externalId)),
       );
       if (existingOffer) {
         existingOffer.price_eur = price;
@@ -1210,7 +1312,7 @@ async function startServer() {
         existingOffer.affiliate_url = safeUrl;
         existingOffer.last_synced_at = now;
       } else {
-        db.product_offers.push({
+        db.cmp_product_offers.push({
           id: newId('off'),
           product_id: product.id,
           merchant_id: merchant.id,
@@ -1224,15 +1326,7 @@ async function startServer() {
           last_synced_at: now,
         });
       }
-
-      db.price_history.push({
-        id: newId('ph'),
-        product_id: product.id,
-        merchant_id: merchant.id,
-        price_eur: price,
-        recorded_at: now,
-      });
-
+      db.cmp_price_history.push({ id: newId('ph'), product_id: product.id, merchant_id: merchant.id, price_eur: price, recorded_at: now });
       recalculateProductPrice(db, product.id);
     });
 
@@ -1250,42 +1344,549 @@ async function startServer() {
       status: 'completed' as const,
       created_at: now,
     };
-    db.import_jobs.unshift(job);
+    db.cmp_import_jobs.unshift(job);
     saveDb(db);
-
     res.status(201).json({ job });
   });
 
-  // HTTP 308 Permanent Redirects for changed SEO slugs
+  // ==========================================
+  // ADMIN WORKSPACE 2: GUTSCHEINE / COUPONS (cpn_*)
+  // ==========================================
+  app.get('/api/admin/gutscheine/dashboard', requireAdmin, (_req, res) => {
+    const db = loadDb();
+    const totalClicks = db.cpn_deals.reduce((sum, d) => sum + (d.click_count || 0), 0);
+    const topDeals = enrichCouponDeals(db)
+      .sort((a, b) => b.click_count - a.click_count)
+      .slice(0, 5);
+    res.json({
+      kpis: {
+        totalBrands: db.cpn_brands.length,
+        activeBrands: db.cpn_brands.filter((b) => b.is_active).length,
+        totalCategories: db.cpn_categories.length,
+        totalDeals: db.cpn_deals.length,
+        activeCodes: db.cpn_deals.filter((d) => d.is_active && d.deal_type === 'code').length,
+        verifiedDeals: db.cpn_deals.filter((d) => d.is_active && Boolean(d.verified_at)).length,
+        totalClicks,
+        slugRedirects: db.slug_redirects.filter((r) => r.module === 'coupons').length,
+      },
+      topDeals,
+      recentImports: db.cpn_import_jobs.slice(0, 5),
+    });
+  });
+
+  // cpn_brands
+  app.get('/api/admin/gutscheine/brands', requireAdmin, (_req, res) => {
+    const db = loadDb();
+    res.json({
+      brands: db.cpn_brands.map((b) => ({
+        ...b,
+        deal_count: db.cpn_deals.filter((d) => d.brand_id === b.id).length,
+      })),
+    });
+  });
+
+  app.post('/api/admin/gutscheine/brands', requireAdmin, (req, res) => {
+    const parsed = cpnBrandSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const slug = ensureUniqueSlug(new Set(db.cpn_brands.map((b) => b.slug)), parsed.data.slug ?? '', parsed.data.name);
+    const now = new Date().toISOString();
+    const created = {
+      id: newId('cb'),
+      name: parsed.data.name,
+      slug,
+      logo_url: parsed.data.logo_url ?? null,
+      website_url: parsed.data.website_url,
+      affiliate_url: parsed.data.affiliate_url,
+      description: parsed.data.description,
+      meta_title: parsed.data.meta_title,
+      meta_description: parsed.data.meta_description,
+      is_featured: parsed.data.is_featured,
+      is_active: parsed.data.is_active,
+      created_at: now,
+      updated_at: now,
+    };
+    db.cpn_brands.unshift(created);
+    saveDb(db);
+    res.status(201).json({ brand: created });
+  });
+
+  app.put('/api/admin/gutscheine/brands/:id', requireAdmin, (req, res) => {
+    const parsed = cpnBrandSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const brand = db.cpn_brands.find((b) => b.id === req.params.id);
+    if (!brand) {
+      res.status(404).json({ error: 'Merk niet gevonden.' });
+      return;
+    }
+    const otherSlugs = new Set(db.cpn_brands.filter((b) => b.id !== brand.id).map((b) => b.slug));
+    const nextSlug = parsed.data.slug ? slugifyNl(parsed.data.slug) : brand.slug;
+    if (otherSlugs.has(nextSlug)) {
+      res.status(409).json({ error: `Slug "${nextSlug}" is al in gebruik.` });
+      return;
+    }
+    const oldSlug = brand.slug;
+    brand.name = parsed.data.name;
+    brand.slug = nextSlug;
+    brand.logo_url = parsed.data.logo_url ?? null;
+    brand.website_url = parsed.data.website_url;
+    brand.affiliate_url = parsed.data.affiliate_url;
+    brand.description = parsed.data.description;
+    brand.meta_title = parsed.data.meta_title;
+    brand.meta_description = parsed.data.meta_description;
+    brand.is_featured = parsed.data.is_featured;
+    brand.is_active = parsed.data.is_active;
+    brand.updated_at = new Date().toISOString();
+    if (oldSlug !== brand.slug) {
+      recordPathRedirect(db, 'coupons', `/gutscheine/brands/${oldSlug}`, `/gutscheine/brands/${brand.slug}`);
+    }
+    saveDb(db);
+    res.json({ brand, redirectedFrom: oldSlug !== brand.slug ? `/gutscheine/brands/${oldSlug}` : null });
+  });
+
+  app.delete('/api/admin/gutscheine/brands/:id', requireAdmin, (req, res) => {
+    const db = loadDb();
+    if (db.cpn_deals.some((d) => d.brand_id === req.params.id)) {
+      res.status(409).json({ error: 'Merk heeft nog gekoppelde deals. Verwijder of verplaats die eerst.' });
+      return;
+    }
+    db.cpn_brands = db.cpn_brands.filter((b) => b.id !== req.params.id);
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  // cpn_categories
+  app.get('/api/admin/gutscheine/categories', requireAdmin, (_req, res) => {
+    res.json({ categories: [...loadDb().cpn_categories].sort((a, b) => a.sort_order - b.sort_order) });
+  });
+
+  app.post('/api/admin/gutscheine/categories', requireAdmin, (req, res) => {
+    const parsed = cpnCategorySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const slug = ensureUniqueSlug(new Set(db.cpn_categories.map((c) => c.slug)), parsed.data.slug ?? '', parsed.data.name);
+    const created = {
+      id: newId('cc'),
+      name: parsed.data.name,
+      slug,
+      parent_id: parsed.data.parent_id || null,
+      description: parsed.data.description,
+      meta_title: parsed.data.meta_title,
+      meta_description: parsed.data.meta_description,
+      sort_order: parsed.data.sort_order,
+      is_active: parsed.data.is_active,
+      created_at: new Date().toISOString(),
+    };
+    db.cpn_categories.push(created);
+    saveDb(db);
+    res.status(201).json({ category: created });
+  });
+
+  app.put('/api/admin/gutscheine/categories/:id', requireAdmin, (req, res) => {
+    const parsed = cpnCategorySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const cat = db.cpn_categories.find((c) => c.id === req.params.id);
+    if (!cat) {
+      res.status(404).json({ error: 'Categorie niet gevonden.' });
+      return;
+    }
+    const otherSlugs = new Set(db.cpn_categories.filter((c) => c.id !== cat.id).map((c) => c.slug));
+    const nextSlug = parsed.data.slug ? slugifyNl(parsed.data.slug) : cat.slug;
+    if (otherSlugs.has(nextSlug)) {
+      res.status(409).json({ error: `Slug "${nextSlug}" is al in gebruik.` });
+      return;
+    }
+    const oldSlug = cat.slug;
+    cat.name = parsed.data.name;
+    cat.slug = nextSlug;
+    cat.parent_id = parsed.data.parent_id === cat.id ? null : parsed.data.parent_id || null;
+    cat.description = parsed.data.description;
+    cat.meta_title = parsed.data.meta_title;
+    cat.meta_description = parsed.data.meta_description;
+    cat.sort_order = parsed.data.sort_order;
+    cat.is_active = parsed.data.is_active;
+    if (oldSlug !== cat.slug) {
+      recordPathRedirect(db, 'coupons', `/gutscheine/category/${oldSlug}`, `/gutscheine/category/${cat.slug}`);
+    }
+    saveDb(db);
+    res.json({ category: cat, redirectedFrom: oldSlug !== cat.slug ? `/gutscheine/category/${oldSlug}` : null });
+  });
+
+  app.delete('/api/admin/gutscheine/categories/:id', requireAdmin, (req, res) => {
+    const db = loadDb();
+    const id = req.params.id;
+    db.cpn_categories = db.cpn_categories.filter((c) => c.id !== id);
+    for (const c of db.cpn_categories) {
+      if (c.parent_id === id) c.parent_id = null;
+    }
+    for (const d of db.cpn_deals) {
+      d.category_ids = d.category_ids.filter((cid) => cid !== id);
+    }
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  // cpn_deals
+  app.get('/api/admin/gutscheine/deals', requireAdmin, (_req, res) => {
+    res.json({ deals: enrichCouponDeals(loadDb()) });
+  });
+
+  app.post('/api/admin/gutscheine/deals', requireAdmin, (req, res) => {
+    const parsed = cpnDealSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    if (!db.cpn_brands.some((b) => b.id === parsed.data.brand_id)) {
+      res.status(400).json({ error: 'Geselecteerd merk bestaat niet.' });
+      return;
+    }
+    const now = new Date().toISOString();
+    const created = {
+      id: newId('deal'),
+      brand_id: parsed.data.brand_id,
+      category_ids: parsed.data.category_ids,
+      deal_type: parsed.data.deal_type,
+      title: parsed.data.title,
+      description: parsed.data.description,
+      code: parsed.data.deal_type === 'code' ? parsed.data.code?.trim() || null : null,
+      discount_badge: parsed.data.discount_badge,
+      min_spend_eur: parsed.data.min_spend_eur ?? null,
+      affiliate_url: parsed.data.affiliate_url,
+      verified_at: parsed.data.verified === false ? null : now,
+      expires_at: parsed.data.expires_at || null,
+      is_exclusive: parsed.data.is_exclusive,
+      is_featured: parsed.data.is_featured,
+      is_active: parsed.data.is_active,
+      priority: parsed.data.priority,
+      click_count: 0,
+      success_rate: 100,
+      terms: parsed.data.terms,
+      created_at: now,
+      updated_at: now,
+    };
+    db.cpn_deals.unshift(created);
+    saveDb(db);
+    res.status(201).json({ deal: enrichCouponDeals(db).find((d) => d.id === created.id) });
+  });
+
+  app.put('/api/admin/gutscheine/deals/:id', requireAdmin, (req, res) => {
+    const parsed = cpnDealSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const deal = db.cpn_deals.find((d) => d.id === req.params.id);
+    if (!deal) {
+      res.status(404).json({ error: 'Deal niet gevonden.' });
+      return;
+    }
+    const now = new Date().toISOString();
+    deal.brand_id = parsed.data.brand_id;
+    deal.category_ids = parsed.data.category_ids;
+    deal.deal_type = parsed.data.deal_type;
+    deal.title = parsed.data.title;
+    deal.description = parsed.data.description;
+    deal.code = parsed.data.deal_type === 'code' ? parsed.data.code?.trim() || null : null;
+    deal.discount_badge = parsed.data.discount_badge;
+    deal.min_spend_eur = parsed.data.min_spend_eur ?? null;
+    deal.affiliate_url = parsed.data.affiliate_url;
+    if (typeof parsed.data.verified === 'boolean') {
+      deal.verified_at = parsed.data.verified ? now : null;
+    }
+    deal.expires_at = parsed.data.expires_at || null;
+    deal.is_exclusive = parsed.data.is_exclusive;
+    deal.is_featured = parsed.data.is_featured;
+    deal.is_active = parsed.data.is_active;
+    deal.priority = parsed.data.priority;
+    deal.terms = parsed.data.terms;
+    deal.updated_at = now;
+    saveDb(db);
+    res.json({ deal: enrichCouponDeals(db).find((d) => d.id === deal.id) });
+  });
+
+  app.delete('/api/admin/gutscheine/deals/:id', requireAdmin, (req, res) => {
+    const db = loadDb();
+    db.cpn_deals = db.cpn_deals.filter((d) => d.id !== req.params.id);
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  // cpn_pages
+  app.get('/api/admin/gutscheine/pages', requireAdmin, (_req, res) => {
+    res.json({ pages: loadDb().cpn_pages });
+  });
+
+  app.post('/api/admin/gutscheine/pages', requireAdmin, (req, res) => {
+    const parsed = cpnPageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const slug = ensureUniqueSlug(new Set(db.cpn_pages.map((p) => p.slug)), parsed.data.slug ?? '', parsed.data.title);
+    const created = {
+      id: newId('cpn-page'),
+      title: parsed.data.title,
+      slug,
+      content_mdx_or_html: parsed.data.content_mdx_or_html,
+      meta_title: parsed.data.meta_title,
+      meta_description: parsed.data.meta_description,
+      is_published: parsed.data.is_published,
+      updated_at: new Date().toISOString(),
+    };
+    db.cpn_pages.push(created);
+    saveDb(db);
+    res.status(201).json({ page: created });
+  });
+
+  app.put('/api/admin/gutscheine/pages/:id', requireAdmin, (req, res) => {
+    const parsed = cpnPageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const page = db.cpn_pages.find((p) => p.id === req.params.id);
+    if (!page) {
+      res.status(404).json({ error: 'Pagina niet gevonden.' });
+      return;
+    }
+    const otherSlugs = new Set(db.cpn_pages.filter((p) => p.id !== page.id).map((p) => p.slug));
+    const nextSlug = parsed.data.slug ? slugifyNl(parsed.data.slug) : page.slug;
+    if (otherSlugs.has(nextSlug)) {
+      res.status(409).json({ error: `Slug "${nextSlug}" bestaat al.` });
+      return;
+    }
+    const oldSlug = page.slug;
+    page.title = parsed.data.title;
+    page.slug = nextSlug;
+    page.content_mdx_or_html = parsed.data.content_mdx_or_html;
+    page.meta_title = parsed.data.meta_title;
+    page.meta_description = parsed.data.meta_description;
+    page.is_published = parsed.data.is_published;
+    page.updated_at = new Date().toISOString();
+    if (oldSlug !== page.slug) {
+      recordPathRedirect(db, 'coupons', `/gutscheine/${oldSlug}`, `/gutscheine/${page.slug}`);
+    }
+    saveDb(db);
+    res.json({ page, redirectedFrom: oldSlug !== page.slug ? `/gutscheine/${oldSlug}` : null });
+  });
+
+  app.delete('/api/admin/gutscheine/pages/:id', requireAdmin, (req, res) => {
+    const db = loadDb();
+    db.cpn_pages = db.cpn_pages.filter((p) => p.id !== req.params.id);
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  // Optional Coupon CSV Import
+  app.get('/api/admin/gutscheine/import-jobs', requireAdmin, (_req, res) => {
+    res.json({ jobs: loadDb().cpn_import_jobs });
+  });
+
+  app.post('/api/admin/gutscheine/csv/preview', requireAdmin, csvUpload.single('file'), (req, res) => {
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ error: 'Selecteer een .csv bestand.' });
+      return;
+    }
+    const parsed = Papa.parse<Record<string, string>>(file.buffer.toString('utf8'), {
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: (h) => h.trim(),
+    });
+    const headers = parsed.meta.fields ?? [];
+    const rows = parsed.data.slice(0, 5_000);
+    res.json({
+      file_name: file.originalname,
+      headers,
+      total_rows: rows.length,
+      preview_rows: rows.slice(0, 20),
+      all_rows: rows,
+      suggested_mapping: detectCouponMapping(headers),
+    });
+  });
+
+  app.post('/api/admin/gutscheine/csv/commit', requireAdmin, (req, res) => {
+    const parsed = cpnCsvImportCommitSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const { file_name, conflict_mode, mapping, rows } = parsed.data;
+    const now = new Date().toISOString();
+    let inserted = 0;
+    let updated = 0;
+    let skipped = 0;
+    const errors: ImportErrorRow[] = [];
+
+    const getVal = (row: Record<string, string>, field: string) => {
+      const col = mapping[field];
+      return col ? String(row[col] ?? '').trim() : '';
+    };
+
+    rows.forEach((row, index) => {
+      const rowNum = index + 2;
+      const brandRaw = getVal(row, 'brand_slug');
+      const title = getVal(row, 'title');
+      const rawUrl = getVal(row, 'affiliate_url');
+      if (!brandRaw || !title) {
+        errors.push({ row: rowNum, reason: 'Merk of titel ontbreekt', raw_preview: JSON.stringify(row).slice(0, 120) });
+        return;
+      }
+      if (rawUrl && !isSafeHttpUrl(rawUrl)) {
+        errors.push({ row: rowNum, reason: 'Onveilige affiliate URL', raw_preview: rawUrl.slice(0, 120) });
+        return;
+      }
+      const brandSlug = slugifyNl(brandRaw);
+      let brand = db.cpn_brands.find(
+        (b) => b.slug === brandSlug || b.name.toLowerCase() === brandRaw.toLowerCase(),
+      );
+      if (!brand) {
+        brand = {
+          id: newId('cb'),
+          name: brandRaw,
+          slug: ensureUniqueSlug(new Set(db.cpn_brands.map((b) => b.slug)), brandSlug, 'brand'),
+          logo_url: null,
+          website_url: rawUrl || 'https://example.com',
+          affiliate_url: rawUrl || 'https://example.com',
+          description: '',
+          meta_title: `${brandRaw} Gutscheine`,
+          meta_description: '',
+          is_featured: false,
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        };
+        db.cpn_brands.push(brand);
+      }
+
+      const catRaw = getVal(row, 'category_slug');
+      const catSlug = slugifyNl(catRaw);
+      const matchedCat = catSlug
+        ? db.cpn_categories.find((c) => c.slug === catSlug || c.name.toLowerCase() === catRaw.toLowerCase())
+        : undefined;
+
+      const code = getVal(row, 'code') || null;
+      const dealTypeRaw = getVal(row, 'deal_type').toLowerCase();
+      const dealType: 'code' | 'deal' = dealTypeRaw === 'deal' || (!code && dealTypeRaw !== 'code') ? 'deal' : 'code';
+      const badge = getVal(row, 'discount_badge') || (dealType === 'code' ? 'CODE' : 'DEAL');
+      const minSpend = parseEuroNumber(getVal(row, 'min_spend_eur'));
+      const expiresAt = getVal(row, 'expires_at') || null;
+
+      const existing = db.cpn_deals.find(
+        (d) =>
+          d.brand_id === brand.id &&
+          ((code && d.code === code) || d.title.toLowerCase() === title.toLowerCase()),
+      );
+      if (existing) {
+        if (conflict_mode === 'skip') {
+          skipped += 1;
+          return;
+        }
+        updated += 1;
+        existing.title = title;
+        existing.description = getVal(row, 'description') || existing.description;
+        existing.code = dealType === 'code' ? code : null;
+        existing.deal_type = dealType;
+        existing.discount_badge = badge;
+        existing.min_spend_eur = minSpend;
+        existing.affiliate_url = rawUrl || brand.affiliate_url;
+        existing.expires_at = expiresAt;
+        existing.verified_at = now;
+        existing.updated_at = now;
+        if (matchedCat && !existing.category_ids.includes(matchedCat.id)) {
+          existing.category_ids.push(matchedCat.id);
+        }
+      } else {
+        inserted += 1;
+        db.cpn_deals.unshift({
+          id: newId('deal'),
+          brand_id: brand.id,
+          category_ids: matchedCat ? [matchedCat.id] : [],
+          deal_type: dealType,
+          title,
+          description: getVal(row, 'description'),
+          code: dealType === 'code' ? code : null,
+          discount_badge: badge,
+          min_spend_eur: minSpend,
+          affiliate_url: rawUrl || brand.affiliate_url,
+          verified_at: now,
+          expires_at: expiresAt,
+          is_exclusive: parseBool(getVal(row, 'is_exclusive')),
+          is_featured: parseBool(getVal(row, 'is_featured')),
+          is_active: true,
+          priority: 20,
+          click_count: 0,
+          success_rate: 98,
+          terms: [],
+          created_at: now,
+          updated_at: now,
+        });
+      }
+    });
+
+    const job = {
+      id: newId('cjob'),
+      file_name,
+      total_rows: rows.length,
+      inserted_count: inserted,
+      updated_count: updated,
+      skipped_count: skipped,
+      error_count: errors.length,
+      errors: errors.slice(0, 500),
+      status: 'completed' as const,
+      created_at: now,
+    };
+    db.cpn_import_jobs.unshift(job);
+    saveDb(db);
+    res.status(201).json({ job });
+  });
+
+  // ==========================================
+  // MODULE-SCOPED HTTP 308 SEO REDIRECTS
+  // ==========================================
   app.use((req, res, next) => {
-    if (req.method !== 'GET' || req.path.startsWith('/api/') || req.path.startsWith('/admin') || req.path.startsWith('/src/') || req.path.startsWith('/assets/') || req.path.startsWith('/uploads/')) {
+    if (
+      req.method !== 'GET' ||
+      req.path.startsWith('/api/') ||
+      req.path.startsWith('/admin') ||
+      req.path.startsWith('/src/') ||
+      req.path.startsWith('/assets/') ||
+      req.path.startsWith('/uploads/') ||
+      req.path === '/sitemap-comparison.xml' ||
+      req.path === '/gutscheine/sitemap.xml'
+    ) {
       next();
       return;
     }
     const db = loadDb();
-    const catMatch = req.path.match(/^\/categorie\/([^/]+)$/);
-    if (catMatch) {
-      const r = db.slug_redirects.find((item) => item.entity_type === 'category' && item.old_slug === catMatch[1]);
-      if (r) {
-        res.redirect(308, `/categorie/${r.new_slug}`);
-        return;
-      }
-    }
-    const blogMatch = req.path.match(/^\/blog\/([^/]+)$/);
-    if (blogMatch) {
-      const r = db.slug_redirects.find((item) => item.entity_type === 'blog' && item.old_slug === blogMatch[1]);
-      if (r) {
-        res.redirect(308, `/blog/${r.new_slug}`);
-        return;
-      }
-    }
-    const pageMatch = req.path.match(/^\/([a-z0-9-]+)$/);
-    if (pageMatch) {
-      const r = db.slug_redirects.find((item) => item.entity_type === 'page' && item.old_slug === pageMatch[1]);
-      if (r) {
-        res.redirect(308, `/${r.new_slug}`);
-        return;
-      }
+    const isCouponPath = req.path === '/gutscheine' || req.path.startsWith('/gutscheine/');
+    const targetModule: RedirectModule = isCouponPath ? 'coupons' : 'comparison';
+    const match = db.slug_redirects.find(
+      (item) => item.module === targetModule && item.old_path === req.path,
+    );
+    if (match) {
+      res.redirect(308, match.new_path);
+      return;
     }
     next();
   });
@@ -1309,25 +1910,9 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(
-      '/assets',
-      express.static(path.resolve(distDir, 'assets'), {
-        maxAge: '30d',
-        immutable: true,
-      }),
-    );
-    app.use(
-      '/src/assets',
-      express.static(path.resolve(distDir, 'src/assets'), {
-        maxAge: '7d',
-      }),
-    );
-    app.use(
-      express.static(distDir, {
-        index: false,
-        maxAge: '1h',
-      }),
-    );
+    app.use('/assets', express.static(path.resolve(distDir, 'assets'), { maxAge: '30d', immutable: true }));
+    app.use('/src/assets', express.static(path.resolve(distDir, 'src/assets'), { maxAge: '7d' }));
+    app.use(express.static(distDir, { index: false, maxAge: '1h' }));
     app.get('*', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.resolve(distDir, 'index.html'));
@@ -1336,7 +1921,7 @@ async function startServer() {
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `HuisTuinVergelijk.nl server actief (${isProduction ? 'productie' : 'ontwikkeling'}) op poort ${PORT}`,
+      `Dual-module platform server actief (${isProduction ? 'productie' : 'ontwikkeling'}) op poort ${PORT}`,
     );
   });
 

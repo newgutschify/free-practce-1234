@@ -23,8 +23,8 @@ export function Footer({
           <div className="md:col-span-5">
             <BrandLogo />
             <p className="mt-4 max-w-[42ch] text-[13.5px] leading-[1.6] text-slate-300">
-              HuisTuinVergelijk.nl is de onafhankelijke Nederlandse prijsvergelijker en
-              kortingscodes-specialist voor alles in en rondom het huis.
+              HuisTuinVergelijk.nl is de onafhankelijke Nederlandse prijsvergelijker voor
+              alles in en rondom het huis. Transparant vergeleken op totaalprijs inclusief verzending.
             </p>
           </div>
 
@@ -73,11 +73,11 @@ export function Footer({
                   type="button"
                   onClick={() => {
                     onNavigatePath('/');
-                    setTimeout(() => onScrollTo('kortingscodes'), 80);
+                    setTimeout(() => onScrollTo('winkels'), 80);
                   }}
                   className="hover:text-white"
                 >
-                  Kortingscodes
+                  Winkels
                 </button>
               </li>
               <li>

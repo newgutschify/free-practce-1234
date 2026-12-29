@@ -219,7 +219,7 @@ export function ProductsManager({
       };
       if (editing) {
         const res = await apiRequest<{ redirectedFrom?: string | null }>(
-          `/api/admin/products/${editing.id}`,
+          `/api/admin/comparison/products/${editing.id}`,
           { method: 'PUT', body: JSON.stringify(payload) },
         );
         onToast(
@@ -228,7 +228,7 @@ export function ProductsManager({
             : 'Product & aanbiedingen opgeslagen.',
         );
       } else {
-        await apiRequest('/api/admin/products', { method: 'POST', body: JSON.stringify(payload) });
+        await apiRequest('/api/admin/comparison/products', { method: 'POST', body: JSON.stringify(payload) });
         onToast('Product toegevoegd.');
       }
       setFormOpen(false);
@@ -242,7 +242,7 @@ export function ProductsManager({
 
   const handleDelete = async (p: AdminProduct) => {
     try {
-      await apiRequest(`/api/admin/products/${p.id}`, { method: 'DELETE' });
+      await apiRequest(`/api/admin/comparison/products/${p.id}`, { method: 'DELETE' });
       onToast(`${p.title_nl} verwijderd.`);
       await onRefresh();
     } catch (err) {
