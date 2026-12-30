@@ -1,146 +1,348 @@
 {
   "entities": {
-    "Category": {
-      "title": "Category",
-      "description": "Home & Garden category or sub-category with editable SEO slug.",
-      "type": "object",
-      "properties": {
-        "name_nl": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "slug": { "type": "string", "minLength": 2, "maxLength": 120, "pattern": "^[a-z0-9-]+$" },
-        "parent_id": { "type": "string", "maxLength": 128 },
-        "description_nl": { "type": "string", "maxLength": 1000 },
-        "icon_name": { "type": "string", "maxLength": 64 },
-        "meta_title": { "type": "string", "maxLength": 160 },
-        "meta_description": { "type": "string", "maxLength": 320 },
-        "sort_order": { "type": "number" },
-        "is_active": { "type": "boolean" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["name_nl", "slug", "sort_order", "is_active"]
-    },
-    "Merchant": {
-      "title": "Merchant",
-      "description": "Dutch partner store or affiliate merchant.",
-      "type": "object",
-      "properties": {
-        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "slug": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[a-z0-9-]+$" },
-        "affiliate_network": { "type": "string", "enum": ["awin", "tradetracker", "daisycon", "manual", "other"] },
-        "is_trusted_nl": { "type": "boolean" }
-      },
-      "required": ["name", "slug", "affiliate_network", "is_trusted_nl"]
-    },
-    "Product": {
-      "title": "Product",
-      "description": "Price comparison product snapshot synced from the catalog store.",
-      "type": "object",
-      "properties": {
-        "title_nl": { "type": "string", "minLength": 2, "maxLength": 240 },
-        "slug": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "^[a-z0-9-]+$" },
-        "brand": { "type": "string", "maxLength": 100 },
-        "ean_gtin": { "type": "string", "maxLength": 32 },
-        "lowest_price_eur": { "type": "number" },
-        "original_price_eur": { "type": "number" },
-        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
-        "is_featured": { "type": "boolean" },
-        "primary_category_id": { "type": "string", "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["title_nl", "slug", "status", "is_featured", "primary_category_id"]
-    },
-    "Coupon": {
-      "title": "Coupon",
-      "description": "Verified Dutch Home & Garden coupon code or automatic deal.",
-      "type": "object",
-      "properties": {
-        "merchant_id": { "type": "string", "maxLength": 128 },
-        "title_nl": { "type": "string", "minLength": 2, "maxLength": 240 },
-        "code": { "type": "string", "maxLength": 64 },
-        "discount_label": { "type": "string", "maxLength": 64 },
-        "is_active": { "type": "boolean" }
-      },
-      "required": ["merchant_id", "title_nl", "discount_label", "is_active"]
-    },
-    "CmsPage": {
-      "title": "CmsPage",
-      "description": "Static Dutch CMS page with editable SEO slug.",
-      "type": "object",
-      "properties": {
-        "title_nl": { "type": "string", "minLength": 2, "maxLength": 200 },
-        "slug": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-z0-9-]+$" },
-        "content_mdx_or_html": { "type": "string", "maxLength": 50000 },
-        "is_published": { "type": "boolean" }
-      },
-      "required": ["title_nl", "slug", "is_published"]
-    },
-    "BlogPost": {
-      "title": "BlogPost",
-      "description": "Dutch buying guide article linked to a category and products.",
-      "type": "object",
-      "properties": {
-        "title_nl": { "type": "string", "minLength": 2, "maxLength": 240 },
-        "slug": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "^[a-z0-9-]+$" },
-        "excerpt_nl": { "type": "string", "maxLength": 600 },
-        "content_mdx_or_html": { "type": "string", "maxLength": 60000 },
-        "category_id": { "type": "string", "maxLength": 128 },
-        "status": { "type": "string", "enum": ["draft", "published"] }
-      },
-      "required": ["title_nl", "slug", "status"]
-    },
-    "SlugRedirect": {
-      "title": "SlugRedirect",
-      "description": "308 permanent redirect record created automatically on slug change.",
-      "type": "object",
-      "properties": {
-        "entity_type": { "type": "string", "enum": ["category", "product", "page", "blog"] },
-        "old_slug": { "type": "string", "minLength": 1, "maxLength": 240 },
-        "new_slug": { "type": "string", "minLength": 1, "maxLength": 240 }
-      },
-      "required": ["entity_type", "old_slug", "new_slug"]
-    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Authorized Firebase admin account mapping.",
       "type": "object",
       "properties": {
         "email": { "type": "string", "maxLength": 200 },
-        "role": { "type": "string", "enum": ["admin", "editor"] }
+        "role": { "type": "string", "enum": ["super_admin", "admin", "editor"] }
       },
       "required": ["email", "role"]
+    },
+    "SlugRedirect": {
+      "title": "SlugRedirect",
+      "description": "308 permanent redirect record scoped strictly to comparison or coupons.",
+      "type": "object",
+      "properties": {
+        "module": { "type": "string", "enum": ["comparison", "coupons"] },
+        "old_path": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "new_path": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "created_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["module", "old_path", "new_path", "created_at"]
+    },
+    "SyncMeta": {
+      "title": "SyncMeta",
+      "description": "Cloud sync metadata for the admin dashboard.",
+      "type": "object",
+      "properties": {
+        "lastSyncAt": { "type": "string", "maxLength": 64 },
+        "syncedByEmail": { "type": "string", "maxLength": 200 },
+        "totalDocs": { "type": "number" },
+        "part1Count": { "type": "number" },
+        "part2Count": { "type": "number" }
+      },
+      "required": ["lastSyncAt", "totalDocs", "part1Count", "part2Count"]
+    },
+    "CmpCategory": {
+      "title": "CmpCategory",
+      "description": "Part 1 Home & Garden price comparison category.",
+      "type": "object",
+      "properties": {
+        "name_nl": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 140, "pattern": "^[a-z0-9-]+$" },
+        "parent_id": { "type": "string", "maxLength": 128 },
+        "description_nl": { "type": "string", "maxLength": 2000 },
+        "icon_name": { "type": "string", "maxLength": 64 },
+        "meta_title": { "type": "string", "maxLength": 200 },
+        "meta_description": { "type": "string", "maxLength": 400 },
+        "sort_order": { "type": "number" },
+        "is_active": { "type": "boolean" },
+        "created_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name_nl", "slug", "sort_order", "is_active"]
+    },
+    "CmpMerchant": {
+      "title": "CmpMerchant",
+      "description": "Part 1 Dutch affiliate merchant.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 140, "pattern": "^[a-z0-9-]+$" },
+        "logo_url": { "type": "string", "maxLength": 1000 },
+        "affiliate_network": { "type": "string", "enum": ["awin", "tradetracker", "daisycon", "manual", "other"] },
+        "default_tracking_params": { "type": "string", "maxLength": 500 },
+        "is_trusted_nl": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "created_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "slug", "affiliate_network", "is_trusted_nl"]
+    },
+    "CmpProduct": {
+      "title": "CmpProduct",
+      "description": "Part 1 price comparison product record.",
+      "type": "object",
+      "properties": {
+        "title_nl": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 220, "pattern": "^[a-z0-9-]+$" },
+        "brand": { "type": "string", "maxLength": 120 },
+        "sku": { "type": "string", "maxLength": 120 },
+        "ean_gtin": { "type": "string", "maxLength": 64 },
+        "description_nl": { "type": "string", "maxLength": 10000 },
+        "image_url": { "type": "string", "maxLength": 1500 },
+        "gallery_urls": { "type": "array" },
+        "specs": { "type": "array" },
+        "primary_category_id": { "type": "string", "maxLength": 128 },
+        "category_ids": { "type": "array" },
+        "lowest_price_eur": { "type": "number" },
+        "original_price_eur": { "type": "number" },
+        "rating_avg": { "type": "number" },
+        "review_count": { "type": "number" },
+        "is_featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["title_nl", "slug", "primary_category_id", "is_featured", "status"]
+    },
+    "CmpProductOffer": {
+      "title": "CmpProductOffer",
+      "description": "Part 1 merchant price offer for a product.",
+      "type": "object",
+      "properties": {
+        "product_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "merchant_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "external_product_id": { "type": "string", "maxLength": 160 },
+        "price_eur": { "type": "number" },
+        "old_price_eur": { "type": "number" },
+        "shipping_cost_eur": { "type": "number" },
+        "availability_status": { "type": "string", "enum": ["in_stock", "limited", "out_of_stock", "preorder"] },
+        "delivery_text": { "type": "string", "maxLength": 200 },
+        "affiliate_url": { "type": "string", "maxLength": 2000 },
+        "last_synced_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["product_id", "merchant_id", "price_eur", "availability_status", "affiliate_url"]
+    },
+    "CmpCmsPage": {
+      "title": "CmpCmsPage",
+      "description": "Part 1 static Dutch CMS page.",
+      "type": "object",
+      "properties": {
+        "title_nl": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-z0-9-]+$" },
+        "content_mdx_or_html": { "type": "string", "maxLength": 50000 },
+        "meta_title": { "type": "string", "maxLength": 200 },
+        "meta_description": { "type": "string", "maxLength": 400 },
+        "is_published": { "type": "boolean" },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["title_nl", "slug", "is_published"]
+    },
+    "CmpBlogPost": {
+      "title": "CmpBlogPost",
+      "description": "Part 1 Dutch buying guide blog post.",
+      "type": "object",
+      "properties": {
+        "title_nl": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[a-z0-9-]+$" },
+        "excerpt_nl": { "type": "string", "maxLength": 1000 },
+        "content_mdx_or_html": { "type": "string", "maxLength": 60000 },
+        "cover_image_url": { "type": "string", "maxLength": 1500 },
+        "category_id": { "type": "string", "maxLength": 128 },
+        "product_ids": { "type": "array" },
+        "meta_title": { "type": "string", "maxLength": 200 },
+        "meta_description": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "published_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["title_nl", "slug", "status"]
+    },
+    "CpnBrand": {
+      "title": "CpnBrand",
+      "description": "Part 2 Dealyx store/brand page.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-z0-9-]+$" },
+        "logo_url": { "type": "string", "maxLength": 1500 },
+        "website_url": { "type": "string", "maxLength": 1500 },
+        "affiliate_url": { "type": "string", "maxLength": 2000 },
+        "description": { "type": "string", "maxLength": 10000 },
+        "meta_title": { "type": "string", "maxLength": 200 },
+        "meta_description": { "type": "string", "maxLength": 400 },
+        "is_featured": { "type": "boolean" },
+        "is_active": { "type": "boolean" },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "slug", "website_url", "affiliate_url", "is_featured", "is_active"]
+    },
+    "CpnCategory": {
+      "title": "CpnCategory",
+      "description": "Part 2 Dealyx coupon category.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 140, "pattern": "^[a-z0-9-]+$" },
+        "parent_id": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "meta_title": { "type": "string", "maxLength": 200 },
+        "meta_description": { "type": "string", "maxLength": 400 },
+        "sort_order": { "type": "number" },
+        "is_active": { "type": "boolean" },
+        "created_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "slug", "sort_order", "is_active"]
+    },
+    "CpnDeal": {
+      "title": "CpnDeal",
+      "description": "Part 2 Dealyx coupon code or automatic deal.",
+      "type": "object",
+      "properties": {
+        "brand_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category_ids": { "type": "array" },
+        "deal_type": { "type": "string", "enum": ["code", "deal"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "code": { "type": "string", "maxLength": 80 },
+        "discount_badge": { "type": "string", "maxLength": 80 },
+        "min_spend_eur": { "type": "number" },
+        "affiliate_url": { "type": "string", "maxLength": 2000 },
+        "verified_at": { "type": "string", "maxLength": 64 },
+        "expires_at": { "type": "string", "maxLength": 64 },
+        "is_exclusive": { "type": "boolean" },
+        "is_featured": { "type": "boolean" },
+        "is_active": { "type": "boolean" },
+        "priority": { "type": "number" },
+        "click_count": { "type": "number" },
+        "success_rate": { "type": "number" },
+        "terms": { "type": "array" },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["brand_id", "deal_type", "title", "discount_badge", "affiliate_url", "is_active"]
+    },
+    "CpnBanner": {
+      "title": "CpnBanner",
+      "description": "Part 2 Dealyx hero slider or sponsored full-width banner.",
+      "type": "object",
+      "properties": {
+        "badge": { "type": "string", "enum": ["Gesponsord", "HOT DEAL", "GESPONSERT", "HOT OFFER"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "subtitle": { "type": "string", "maxLength": 500 },
+        "shop_name": { "type": "string", "maxLength": 120 },
+        "shop_slug": { "type": "string", "maxLength": 120 },
+        "discount_text": { "type": "string", "maxLength": 80 },
+        "image_url": { "type": "string", "maxLength": 1500 },
+        "affiliate_url": { "type": "string", "maxLength": 2000 },
+        "placement": { "type": "string", "enum": ["hero", "highlight"] },
+        "is_sponsored": { "type": "boolean" },
+        "sort_order": { "type": "number" },
+        "is_active": { "type": "boolean" }
+      },
+      "required": ["badge", "title", "shop_name", "discount_text", "image_url", "affiliate_url", "is_active"]
+    },
+    "CpnBlogPost": {
+      "title": "CpnBlogPost",
+      "description": "Part 2 Dealyx savings tips blog post.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[a-z0-9-]+$" },
+        "category_label": { "type": "string", "maxLength": 80 },
+        "excerpt": { "type": "string", "maxLength": 1000 },
+        "content_mdx_or_html": { "type": "string", "maxLength": 60000 },
+        "cover_image_url": { "type": "string", "maxLength": 1500 },
+        "published_at": { "type": "string", "maxLength": 64 },
+        "meta_title": { "type": "string", "maxLength": 200 },
+        "meta_description": { "type": "string", "maxLength": 400 },
+        "is_published": { "type": "boolean" }
+      },
+      "required": ["title", "slug", "is_published"]
+    },
+    "CpnPage": {
+      "title": "CpnPage",
+      "description": "Part 2 Dealyx legal and info page.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-z0-9-]+$" },
+        "content_mdx_or_html": { "type": "string", "maxLength": 50000 },
+        "meta_title": { "type": "string", "maxLength": 200 },
+        "meta_description": { "type": "string", "maxLength": 400 },
+        "is_published": { "type": "boolean" },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["title", "slug", "is_published"]
+    },
+    "CpnNewsletterSubscriber": {
+      "title": "CpnNewsletterSubscriber",
+      "description": "Part 2 Dealyx newsletter subscriber (PII — admin read only).",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "consent_accepted": { "type": "boolean" },
+        "subscribed_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["email", "consent_accepted", "subscribed_at"]
     }
   },
   "firestore": {
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
-      "description": "Maps authorized Firebase UIDs to admin roles."
-    },
-    "/categories/{categoryId}": {
-      "schema": { "$ref": "#/entities/Category" },
-      "description": "Publicly readable categories managed by admins."
-    },
-    "/merchants/{merchantId}": {
-      "schema": { "$ref": "#/entities/Merchant" },
-      "description": "Publicly readable Dutch affiliate merchants."
-    },
-    "/products/{productId}": {
-      "schema": { "$ref": "#/entities/Product" },
-      "description": "Published product catalog snapshots."
-    },
-    "/coupons/{couponId}": {
-      "schema": { "$ref": "#/entities/Coupon" },
-      "description": "Active verified coupon codes and deals."
-    },
-    "/cms_pages/{pageId}": {
-      "schema": { "$ref": "#/entities/CmsPage" },
-      "description": "Published static Dutch CMS pages."
-    },
-    "/blog_posts/{postId}": {
-      "schema": { "$ref": "#/entities/BlogPost" },
-      "description": "Published Dutch buying guide blog posts."
+      "description": "Authorized Firebase admin accounts."
     },
     "/slug_redirects/{redirectId}": {
       "schema": { "$ref": "#/entities/SlugRedirect" },
-      "description": "Permanent 308 redirect rules for changed SEO slugs."
+      "description": "308 permanent redirects separated by module."
+    },
+    "/sync_meta/{metaId}": {
+      "schema": { "$ref": "#/entities/SyncMeta" },
+      "description": "Last cloud sync metadata for the admin panel."
+    },
+    "/cmp_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CmpCategory" },
+      "description": "Part 1 Price Comparison categories."
+    },
+    "/cmp_merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/CmpMerchant" },
+      "description": "Part 1 Price Comparison merchants."
+    },
+    "/cmp_products/{productId}": {
+      "schema": { "$ref": "#/entities/CmpProduct" },
+      "description": "Part 1 Price Comparison products."
+    },
+    "/cmp_product_offers/{offerId}": {
+      "schema": { "$ref": "#/entities/CmpProductOffer" },
+      "description": "Part 1 Price Comparison merchant offers."
+    },
+    "/cmp_cms_pages/{pageId}": {
+      "schema": { "$ref": "#/entities/CmpCmsPage" },
+      "description": "Part 1 static CMS pages."
+    },
+    "/cmp_blog_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CmpBlogPost" },
+      "description": "Part 1 buying guide blog posts."
+    },
+    "/cpn_brands/{brandId}": {
+      "schema": { "$ref": "#/entities/CpnBrand" },
+      "description": "Part 2 Dealyx brands and store pages."
+    },
+    "/cpn_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CpnCategory" },
+      "description": "Part 2 Dealyx coupon categories."
+    },
+    "/cpn_deals/{dealId}": {
+      "schema": { "$ref": "#/entities/CpnDeal" },
+      "description": "Part 2 Dealyx coupon codes and deals."
+    },
+    "/cpn_sponsored_offers/{bannerId}": {
+      "schema": { "$ref": "#/entities/CpnBanner" },
+      "description": "Part 2 Dealyx hero slider and sponsored banners."
+    },
+    "/cpn_blog_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CpnBlogPost" },
+      "description": "Part 2 Dealyx savings tips blog posts."
+    },
+    "/cpn_pages/{pageId}": {
+      "schema": { "$ref": "#/entities/CpnPage" },
+      "description": "Part 2 Dealyx legal and editorial pages."
+    },
+    "/cpn_newsletter_subscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/CpnNewsletterSubscriber" },
+      "description": "Part 2 Dealyx newsletter subscribers (PII isolated, admin read only)."
     }
   }
 }

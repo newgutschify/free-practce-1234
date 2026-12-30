@@ -28,7 +28,7 @@ Because it uses a Node.js backend, deploy it using **Hostinger Node.js Web App H
 4. Deploy. Hostinger automatically enables HTTPS and routes traffic to the app.
 5. Verify health check at `https://your-domain.nl/api/health` and sign in at `https://your-domain.nl/admin`.
 
-> **Important**: Runtime catalog edits and uploaded images are stored in `.data/` inside the app directory. Keep `.data/` backed up and excluded from overwrites during redeploys.
+> **Database**: Both Part 1 (`cmp_*`) and Part 2 (`cpn_*`) are connected to **Firebase Firestore** via `firebase-applet-config.json` (zero extra database secrets required in Hostinger `.env`). Open `/admin/settings` after deploying to sign in with Google and click **Alle data naar Firebase sturen** or **Herstellen vanuit Firebase**.
 
 ---
 

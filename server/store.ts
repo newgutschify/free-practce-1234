@@ -1296,12 +1296,19 @@ export function loadDb(): DualDatabaseSchema {
   return seeded;
 }
 
+let onSaveHook: ((data: DualDatabaseSchema) => void) | null = null;
+
+export function registerOnSaveHook(hook: (data: DualDatabaseSchema) => void): void {
+  onSaveHook = hook;
+}
+
 export function saveDb(data: DualDatabaseSchema): void {
   ensureDirs();
   const tmpFile = `${STORE_FILE}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmpFile, STORE_FILE);
   cachedDb = data;
+  if (onSaveHook) onSaveHook(data);
 }
 
 export function newId(prefix: string): string {

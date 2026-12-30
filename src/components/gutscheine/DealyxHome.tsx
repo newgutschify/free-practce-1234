@@ -26,6 +26,7 @@ import sponsorLightingImg from '../../assets/images/dealyx_sponsor_lighting_1798
 import sponsorEnergyImg from '../../assets/images/dealyx_sponsor_energy_1798650630166.jpg';
 import aboutSavingImg from '../../assets/images/dealyx_about_saving_1798565626630.jpg';
 import { apiRequest } from '../../lib/api';
+import { saveNewsletterSubscriberToFirestore } from '../../lib/firebaseSync';
 import {
   formatDutchDate,
   formatDutchExpiry,
@@ -404,6 +405,7 @@ export function DealyxHome({
           body: JSON.stringify({ email: newsletterEmail.trim(), consent: true }),
         },
       );
+      void saveNewsletterSubscriberToFirestore(newsletterEmail.trim(), true);
       setNewsletterStatus({ type: 'success', message: res.message });
       setNewsletterEmail('');
       setNewsletterConsent(false);

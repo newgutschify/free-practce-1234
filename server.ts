@@ -2042,10 +2042,73 @@ async function startServer() {
     next();
   });
 
+  // Protected Firebase Firestore snapshot export & restore endpoints
+  // Excludes admin_users password hashes and internal click logs for security.
+  app.get('/api/admin/firebase/export', requireAdmin, (_req, res) => {
+    const db = loadDb();
+    res.json({
+      slug_redirects: db.slug_redirects,
+      cmp_categories: db.cmp_categories,
+      cmp_merchants: db.cmp_merchants,
+      cmp_products: db.cmp_products,
+      cmp_product_offers: db.cmp_product_offers,
+      cmp_cms_pages: db.cmp_cms_pages,
+      cmp_blog_posts: db.cmp_blog_posts,
+      cpn_brands: db.cpn_brands,
+      cpn_categories: db.cpn_categories,
+      cpn_deals: db.cpn_deals,
+      cpn_sponsored_offers: db.cpn_sponsored_offers,
+      cpn_blog_posts: db.cpn_blog_posts,
+      cpn_pages: db.cpn_pages,
+      cpn_newsletter_subscribers: db.cpn_newsletter_subscribers,
+    });
+  });
+
+  app.post('/api/admin/firebase/import', requireAdmin, (req, res) => {
+    const payload = req.body as Record<string, unknown>;
+    if (!payload || typeof payload !== 'object') {
+      res.status(400).json({ error: 'Ongeldige Firebase snapshot.' });
+      return;
+    }
+    const db = loadDb();
+    const listKeys = [
+      'slug_redirects',
+      'cmp_categories',
+      'cmp_merchants',
+      'cmp_products',
+      'cmp_product_offers',
+      'cmp_cms_pages',
+      'cmp_blog_posts',
+      'cpn_brands',
+      'cpn_categories',
+      'cpn_deals',
+      'cpn_sponsored_offers',
+      'cpn_blog_posts',
+      'cpn_pages',
+      'cpn_newsletter_subscribers',
+    ] as const;
+
+    let restoredCollections = 0;
+    for (const key of listKeys) {
+      const incomingRows = payload[key];
+      if (Array.isArray(incomingRows) && incomingRows.length > 0) {
+        (db[key] as unknown[]) = incomingRows;
+        restoredCollections += 1;
+      }
+    }
+    saveDb(db);
+    res.json({
+      ok: true,
+      restoredCollections,
+      message: `${restoredCollections} collecties hersteld vanuit Firebase Firestore.`,
+    });
+  });
+
   // Health check endpoint for Hostinger / PM2 / uptime monitoring
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
+      database: 'firebase_firestore',
       uptime_seconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     });

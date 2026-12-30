@@ -6,6 +6,9 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // ------------------------------------------------------------------------
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -34,151 +37,474 @@ service cloud.firestore {
     }
 
     function isValidSlug(val) {
-      return val is string && val.size() >= 1 && val.size() <= 200 && val.matches('^[a-z0-9-]+$');
+      return val is string && val.size() >= 1 && val.size() <= 220 && val.matches('^[a-z0-9-]+$');
     }
 
-    function isValidCategory(data) {
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptStringList(data, key, maxItems) {
+      return !(key in data) || data[key] == null || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    // ------------------------------------------------------------------------
+    // Entity Validation Blueprints (called on BOTH create & update)
+    // ------------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role']) &&
+        data.keys().hasOnly(['email', 'role']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 200 &&
+        data.role in ['super_admin', 'admin', 'editor'];
+    }
+
+    function isValidSlugRedirect(data) {
+      return data.keys().hasAll(['module', 'old_path', 'new_path', 'created_at']) &&
+        data.keys().hasOnly(['module', 'old_path', 'new_path', 'created_at']) &&
+        data.module in ['comparison', 'coupons'] &&
+        data.old_path is string && data.old_path.size() >= 1 && data.old_path.size() <= 300 &&
+        data.new_path is string && data.new_path.size() >= 1 && data.new_path.size() <= 300 &&
+        data.created_at is string && data.created_at.size() <= 64;
+    }
+
+    function isValidSyncMeta(data) {
+      return data.keys().hasAll(['lastSyncAt', 'totalDocs', 'part1Count', 'part2Count']) &&
+        data.keys().hasOnly(['lastSyncAt', 'syncedByEmail', 'totalDocs', 'part1Count', 'part2Count']) &&
+        data.lastSyncAt is string && data.lastSyncAt.size() <= 64 &&
+        isOptString(data, 'syncedByEmail', 200) &&
+        data.totalDocs is number && data.part1Count is number && data.part2Count is number;
+    }
+
+    // Part 1: Price Comparison (cmp_*)
+    function isValidCmpCategory(data) {
       return data.keys().hasAll(['name_nl', 'slug', 'sort_order', 'is_active']) &&
-        data.keys().hasOnly(['name_nl', 'slug', 'parent_id', 'description_nl', 'icon_name', 'meta_title', 'meta_description', 'sort_order', 'is_active', 'updatedAt']) &&
-        data.name_nl is string && data.name_nl.size() >= 2 && data.name_nl.size() <= 120 &&
+        data.keys().hasOnly(['name_nl', 'slug', 'parent_id', 'description_nl', 'icon_name', 'meta_title', 'meta_description', 'sort_order', 'is_active', 'created_at']) &&
+        data.name_nl is string && data.name_nl.size() >= 1 && data.name_nl.size() <= 140 &&
         isValidSlug(data.slug) &&
+        isOptString(data, 'parent_id', 128) &&
+        isOptString(data, 'description_nl', 2000) &&
+        isOptString(data, 'icon_name', 64) &&
+        isOptString(data, 'meta_title', 200) &&
+        isOptString(data, 'meta_description', 400) &&
         data.sort_order is number &&
         data.is_active is bool &&
-        (!('parent_id' in data) || data.parent_id == null || (data.parent_id is string && data.parent_id.size() <= 128)) &&
-        (!('description_nl' in data) || (data.description_nl is string && data.description_nl.size() <= 1000)) &&
-        (!('icon_name' in data) || (data.icon_name is string && data.icon_name.size() <= 64)) &&
-        (!('meta_title' in data) || (data.meta_title is string && data.meta_title.size() <= 160)) &&
-        (!('meta_description' in data) || (data.meta_description is string && data.meta_description.size() <= 320));
+        isOptString(data, 'created_at', 64);
     }
 
-    function isValidMerchant(data) {
+    function isValidCmpMerchant(data) {
       return data.keys().hasAll(['name', 'slug', 'affiliate_network', 'is_trusted_nl']) &&
-        data.keys().hasOnly(['name', 'slug', 'affiliate_network', 'is_trusted_nl', 'logo_url', 'updatedAt']) &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.keys().hasOnly(['name', 'slug', 'logo_url', 'affiliate_network', 'default_tracking_params', 'is_trusted_nl', 'rating', 'created_at']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
         isValidSlug(data.slug) &&
+        isOptString(data, 'logo_url', 1000) &&
         data.affiliate_network in ['awin', 'tradetracker', 'daisycon', 'manual', 'other'] &&
-        data.is_trusted_nl is bool;
+        isOptString(data, 'default_tracking_params', 500) &&
+        data.is_trusted_nl is bool &&
+        isOptNumber(data, 'rating') &&
+        isOptString(data, 'created_at', 64);
     }
 
-    function isValidProduct(data) {
-      return data.keys().hasAll(['title_nl', 'slug', 'status', 'is_featured', 'primary_category_id']) &&
-        data.keys().hasOnly(['title_nl', 'slug', 'brand', 'ean_gtin', 'lowest_price_eur', 'original_price_eur', 'status', 'is_featured', 'primary_category_id', 'updatedAt']) &&
-        data.title_nl is string && data.title_nl.size() >= 2 && data.title_nl.size() <= 240 &&
+    function isValidCmpProduct(data) {
+      return data.keys().hasAll(['title_nl', 'slug', 'primary_category_id', 'is_featured', 'status']) &&
+        data.keys().hasOnly([
+          'title_nl', 'slug', 'brand', 'sku', 'ean_gtin', 'description_nl',
+          'image_url', 'gallery_urls', 'specs', 'primary_category_id', 'category_ids',
+          'lowest_price_eur', 'original_price_eur', 'rating_avg', 'review_count',
+          'is_featured', 'status', 'created_at', 'updated_at'
+        ]) &&
+        data.title_nl is string && data.title_nl.size() >= 1 && data.title_nl.size() <= 260 &&
         isValidSlug(data.slug) &&
-        data.status in ['draft', 'published', 'archived'] &&
+        isOptString(data, 'brand', 120) &&
+        isOptString(data, 'sku', 120) &&
+        isOptString(data, 'ean_gtin', 64) &&
+        isOptString(data, 'description_nl', 10000) &&
+        isOptString(data, 'image_url', 1500) &&
+        isOptStringList(data, 'gallery_urls', 20) &&
+        isOptStringList(data, 'specs', 50) &&
+        data.primary_category_id is string && data.primary_category_id.size() <= 128 &&
+        isOptStringList(data, 'category_ids', 20) &&
+        isOptNumber(data, 'lowest_price_eur') &&
+        isOptNumber(data, 'original_price_eur') &&
+        isOptNumber(data, 'rating_avg') &&
+        isOptNumber(data, 'review_count') &&
         data.is_featured is bool &&
-        data.primary_category_id is string && data.primary_category_id.size() <= 128;
+        data.status in ['draft', 'published', 'archived'] &&
+        isOptString(data, 'created_at', 64) &&
+        isOptString(data, 'updated_at', 64);
     }
 
-    function isValidCoupon(data) {
-      return data.keys().hasAll(['merchant_id', 'title_nl', 'discount_label', 'is_active']) &&
-        data.keys().hasOnly(['merchant_id', 'title_nl', 'code', 'discount_label', 'is_active', 'updatedAt']) &&
-        data.merchant_id is string && data.merchant_id.size() <= 128 &&
-        data.title_nl is string && data.title_nl.size() >= 2 && data.title_nl.size() <= 240 &&
-        data.discount_label is string && data.discount_label.size() <= 64 &&
+    function isValidCmpOffer(data) {
+      return data.keys().hasAll(['product_id', 'merchant_id', 'price_eur', 'availability_status', 'affiliate_url']) &&
+        data.keys().hasOnly([
+          'product_id', 'merchant_id', 'external_product_id', 'price_eur', 'old_price_eur',
+          'shipping_cost_eur', 'availability_status', 'delivery_text', 'affiliate_url', 'last_synced_at'
+        ]) &&
+        data.product_id is string && data.product_id.size() >= 1 && data.product_id.size() <= 128 &&
+        data.merchant_id is string && data.merchant_id.size() >= 1 && data.merchant_id.size() <= 128 &&
+        isOptString(data, 'external_product_id', 160) &&
+        data.price_eur is number && data.price_eur >= 0 &&
+        isOptNumber(data, 'old_price_eur') &&
+        isOptNumber(data, 'shipping_cost_eur') &&
+        data.availability_status in ['in_stock', 'limited', 'out_of_stock', 'preorder'] &&
+        isOptString(data, 'delivery_text', 200) &&
+        data.affiliate_url is string && data.affiliate_url.size() <= 2000 &&
+        isOptString(data, 'last_synced_at', 64);
+    }
+
+    function isValidCmpCmsPage(data) {
+      return data.keys().hasAll(['title_nl', 'slug', 'is_published']) &&
+        data.keys().hasOnly(['title_nl', 'slug', 'content_mdx_or_html', 'meta_title', 'meta_description', 'is_published', 'updated_at']) &&
+        data.title_nl is string && data.title_nl.size() >= 1 && data.title_nl.size() <= 200 &&
+        isValidSlug(data.slug) &&
+        isOptString(data, 'content_mdx_or_html', 50000) &&
+        isOptString(data, 'meta_title', 200) &&
+        isOptString(data, 'meta_description', 400) &&
+        data.is_published is bool &&
+        isOptString(data, 'updated_at', 64);
+    }
+
+    function isValidCmpBlogPost(data) {
+      return data.keys().hasAll(['title_nl', 'slug', 'status']) &&
+        data.keys().hasOnly([
+          'title_nl', 'slug', 'excerpt_nl', 'content_mdx_or_html', 'cover_image_url',
+          'category_id', 'product_ids', 'meta_title', 'meta_description', 'status',
+          'published_at', 'updated_at'
+        ]) &&
+        data.title_nl is string && data.title_nl.size() >= 1 && data.title_nl.size() <= 240 &&
+        isValidSlug(data.slug) &&
+        isOptString(data, 'excerpt_nl', 1000) &&
+        isOptString(data, 'content_mdx_or_html', 60000) &&
+        isOptString(data, 'cover_image_url', 1500) &&
+        isOptString(data, 'category_id', 128) &&
+        isOptStringList(data, 'product_ids', 30) &&
+        isOptString(data, 'meta_title', 200) &&
+        isOptString(data, 'meta_description', 400) &&
+        data.status in ['draft', 'published'] &&
+        isOptString(data, 'published_at', 64) &&
+        isOptString(data, 'updated_at', 64);
+    }
+
+    // Part 2: Dealyx Coupons (cpn_*)
+    function isValidCpnBrand(data) {
+      return data.keys().hasAll(['name', 'slug', 'website_url', 'affiliate_url', 'is_featured', 'is_active']) &&
+        data.keys().hasOnly([
+          'name', 'slug', 'logo_url', 'website_url', 'affiliate_url', 'description',
+          'meta_title', 'meta_description', 'is_featured', 'is_active', 'created_at', 'updated_at'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        isValidSlug(data.slug) &&
+        isOptString(data, 'logo_url', 1500) &&
+        data.website_url is string && data.website_url.size() <= 1500 &&
+        data.affiliate_url is string && data.affiliate_url.size() <= 2000 &&
+        isOptString(data, 'description', 10000) &&
+        isOptString(data, 'meta_title', 200) &&
+        isOptString(data, 'meta_description', 400) &&
+        data.is_featured is bool &&
+        data.is_active is bool &&
+        isOptString(data, 'created_at', 64) &&
+        isOptString(data, 'updated_at', 64);
+    }
+
+    function isValidCpnCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'sort_order', 'is_active']) &&
+        data.keys().hasOnly(['name', 'slug', 'parent_id', 'description', 'meta_title', 'meta_description', 'sort_order', 'is_active', 'created_at']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        isValidSlug(data.slug) &&
+        isOptString(data, 'parent_id', 128) &&
+        isOptString(data, 'description', 2000) &&
+        isOptString(data, 'meta_title', 200) &&
+        isOptString(data, 'meta_description', 400) &&
+        data.sort_order is number &&
+        data.is_active is bool &&
+        isOptString(data, 'created_at', 64);
+    }
+
+    function isValidCpnDeal(data) {
+      return data.keys().hasAll(['brand_id', 'deal_type', 'title', 'discount_badge', 'affiliate_url', 'is_active']) &&
+        data.keys().hasOnly([
+          'brand_id', 'category_ids', 'deal_type', 'title', 'description', 'code',
+          'discount_badge', 'min_spend_eur', 'affiliate_url', 'verified_at', 'expires_at',
+          'is_exclusive', 'is_featured', 'is_active', 'priority', 'click_count',
+          'success_rate', 'terms', 'created_at', 'updated_at'
+        ]) &&
+        data.brand_id is string && data.brand_id.size() >= 1 && data.brand_id.size() <= 128 &&
+        isOptStringList(data, 'category_ids', 20) &&
+        data.deal_type in ['code', 'deal'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 260 &&
+        isOptString(data, 'description', 3000) &&
+        isOptString(data, 'code', 80) &&
+        data.discount_badge is string && data.discount_badge.size() <= 80 &&
+        isOptNumber(data, 'min_spend_eur') &&
+        data.affiliate_url is string && data.affiliate_url.size() <= 2000 &&
+        isOptString(data, 'verified_at', 64) &&
+        isOptString(data, 'expires_at', 64) &&
+        isOptBool(data, 'is_exclusive') &&
+        isOptBool(data, 'is_featured') &&
+        data.is_active is bool &&
+        isOptNumber(data, 'priority') &&
+        isOptNumber(data, 'click_count') &&
+        isOptNumber(data, 'success_rate') &&
+        isOptStringList(data, 'terms', 20) &&
+        isOptString(data, 'created_at', 64) &&
+        isOptString(data, 'updated_at', 64);
+    }
+
+    function isValidCpnBanner(data) {
+      return data.keys().hasAll(['badge', 'title', 'shop_name', 'discount_text', 'image_url', 'affiliate_url', 'is_active']) &&
+        data.keys().hasOnly([
+          'badge', 'title', 'subtitle', 'shop_name', 'shop_slug', 'discount_text',
+          'image_url', 'affiliate_url', 'placement', 'is_sponsored', 'sort_order', 'is_active'
+        ]) &&
+        data.badge in ['Gesponsord', 'HOT DEAL', 'GESPONSERT', 'HOT OFFER'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        isOptString(data, 'subtitle', 500) &&
+        data.shop_name is string && data.shop_name.size() <= 120 &&
+        isOptString(data, 'shop_slug', 120) &&
+        data.discount_text is string && data.discount_text.size() <= 80 &&
+        data.image_url is string && data.image_url.size() <= 1500 &&
+        data.affiliate_url is string && data.affiliate_url.size() <= 2000 &&
+        (!('placement' in data) || data.placement in ['hero', 'highlight']) &&
+        isOptBool(data, 'is_sponsored') &&
+        isOptNumber(data, 'sort_order') &&
         data.is_active is bool;
     }
 
-    function isValidCmsPage(data) {
-      return data.keys().hasAll(['title_nl', 'slug', 'is_published']) &&
-        data.keys().hasOnly(['title_nl', 'slug', 'content_mdx_or_html', 'is_published', 'updatedAt']) &&
-        data.title_nl is string && data.title_nl.size() >= 2 && data.title_nl.size() <= 200 &&
+    function isValidCpnBlogPost(data) {
+      return data.keys().hasAll(['title', 'slug', 'is_published']) &&
+        data.keys().hasOnly([
+          'title', 'slug', 'category_label', 'excerpt', 'content_mdx_or_html',
+          'cover_image_url', 'published_at', 'meta_title', 'meta_description', 'is_published'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
         isValidSlug(data.slug) &&
+        isOptString(data, 'category_label', 80) &&
+        isOptString(data, 'excerpt', 1000) &&
+        isOptString(data, 'content_mdx_or_html', 60000) &&
+        isOptString(data, 'cover_image_url', 1500) &&
+        isOptString(data, 'published_at', 64) &&
+        isOptString(data, 'meta_title', 200) &&
+        isOptString(data, 'meta_description', 400) &&
+        data.is_published is bool;
+    }
+
+    function isValidCpnPage(data) {
+      return data.keys().hasAll(['title', 'slug', 'is_published']) &&
+        data.keys().hasOnly(['title', 'slug', 'content_mdx_or_html', 'meta_title', 'meta_description', 'is_published', 'updated_at']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isValidSlug(data.slug) &&
+        isOptString(data, 'content_mdx_or_html', 50000) &&
+        isOptString(data, 'meta_title', 200) &&
+        isOptString(data, 'meta_description', 400) &&
         data.is_published is bool &&
-        (!('content_mdx_or_html' in data) || (data.content_mdx_or_html is string && data.content_mdx_or_html.size() <= 50000));
+        isOptString(data, 'updated_at', 64);
     }
 
-    function isValidBlogPost(data) {
-      return data.keys().hasAll(['title_nl', 'slug', 'status']) &&
-        data.keys().hasOnly(['title_nl', 'slug', 'excerpt_nl', 'content_mdx_or_html', 'category_id', 'status', 'updatedAt']) &&
-        data.title_nl is string && data.title_nl.size() >= 2 && data.title_nl.size() <= 240 &&
-        isValidSlug(data.slug) &&
-        data.status in ['draft', 'published'] &&
-        (!('excerpt_nl' in data) || (data.excerpt_nl is string && data.excerpt_nl.size() <= 600)) &&
-        (!('content_mdx_or_html' in data) || (data.content_mdx_or_html is string && data.content_mdx_or_html.size() <= 60000));
+    function isValidCpnNewsletter(data) {
+      return data.keys().hasAll(['email', 'consent_accepted', 'subscribed_at']) &&
+        data.keys().hasOnly(['email', 'consent_accepted', 'subscribed_at']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 200 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.consent_accepted is bool && data.consent_accepted == true &&
+        data.subscribed_at is string && data.subscribed_at.size() <= 64;
     }
 
-    function isValidRedirect(data) {
-      return data.keys().hasAll(['entity_type', 'old_slug', 'new_slug']) &&
-        data.keys().hasOnly(['entity_type', 'old_slug', 'new_slug', 'updatedAt']) &&
-        data.entity_type in ['category', 'product', 'page', 'blog'] &&
-        data.old_slug is string && data.old_slug.size() >= 1 && data.old_slug.size() <= 240 &&
-        data.new_slug is string && data.new_slug.size() >= 1 && data.new_slug.size() <= 240;
-    }
-
-    // Connection probe document (read-only)
+    // ------------------------------------------------------------------------
+    // Connection Probe (read-only)
+    // ------------------------------------------------------------------------
     match /test/connection {
       allow get: if true;
     }
 
-    // Admin registry (restricted strictly to verified owner/admin)
+    // ------------------------------------------------------------------------
+    // Shared Infrastructure Collections
+    // ------------------------------------------------------------------------
     match /admins/{userId} {
       allow get: if isAdmin() && isValidId(userId);
       allow list: if isAdmin();
-      allow create, update, delete: if isAdmin() && isValidId(userId);
-    }
-
-    match /categories/{categoryId} {
-      allow get: if isValidId(categoryId) && (existing().is_active == true || isAdmin());
-      allow list: if resource.data.is_active == true || isAdmin();
-      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming());
-      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name_nl', 'slug', 'parent_id', 'description_nl', 'icon_name', 'meta_title', 'meta_description', 'sort_order', 'is_active', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(categoryId);
-    }
-
-    match /merchants/{merchantId} {
-      allow get: if isValidId(merchantId);
-      allow list: if resource.data.is_trusted_nl == true || isAdmin();
-      allow create: if isAdmin() && isValidId(merchantId) && isValidMerchant(incoming());
-      allow update: if isAdmin() && isValidId(merchantId) && isValidMerchant(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'affiliate_network', 'is_trusted_nl', 'logo_url', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(merchantId);
-    }
-
-    match /products/{productId} {
-      allow get: if isValidId(productId) && (existing().status == 'published' || isAdmin());
-      allow list: if resource.data.status == 'published' || isAdmin();
-      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming());
-      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title_nl', 'slug', 'brand', 'ean_gtin', 'lowest_price_eur', 'original_price_eur', 'status', 'is_featured', 'primary_category_id', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(productId);
-    }
-
-    match /coupons/{couponId} {
-      allow get: if isValidId(couponId) && (existing().is_active == true || isAdmin());
-      allow list: if resource.data.is_active == true || isAdmin();
-      allow create: if isAdmin() && isValidId(couponId) && isValidCoupon(incoming());
-      allow update: if isAdmin() && isValidId(couponId) && isValidCoupon(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['merchant_id', 'title_nl', 'code', 'discount_label', 'is_active', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(couponId);
-    }
-
-    match /cms_pages/{pageId} {
-      allow get: if isValidId(pageId) && (existing().is_published == true || isAdmin());
-      allow list: if resource.data.is_published == true || isAdmin();
-      allow create: if isAdmin() && isValidId(pageId) && isValidCmsPage(incoming());
-      allow update: if isAdmin() && isValidId(pageId) && isValidCmsPage(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title_nl', 'slug', 'content_mdx_or_html', 'is_published', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(pageId);
-    }
-
-    match /blog_posts/{postId} {
-      allow get: if isValidId(postId) && (existing().status == 'published' || isAdmin());
-      allow list: if resource.data.status == 'published' || isAdmin();
-      allow create: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming());
-      allow update: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title_nl', 'slug', 'excerpt_nl', 'content_mdx_or_html', 'category_id', 'status', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(postId);
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminUser(incoming());
+      allow update: if isAdmin() && isValidId(userId) && isValidAdminUser(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isAdmin() && isValidId(userId);
     }
 
     match /slug_redirects/{redirectId} {
       allow get: if isValidId(redirectId);
-      allow list: if isAdmin() || resource.data.entity_type in ['category', 'product', 'page', 'blog'];
-      allow create: if isAdmin() && isValidId(redirectId) && isValidRedirect(incoming());
-      allow update: if isAdmin() && isValidId(redirectId) && isValidRedirect(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['entity_type', 'old_slug', 'new_slug', 'updatedAt']);
+      allow list: if isAdmin() || resource.data.module in ['comparison', 'coupons'];
+      allow create: if isAdmin() && isValidId(redirectId) && isValidSlugRedirect(incoming());
+      allow update: if isAdmin() && isValidId(redirectId) && isValidSlugRedirect(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['module', 'old_path', 'new_path', 'created_at']);
       allow delete: if isAdmin() && isValidId(redirectId);
+    }
+
+    match /sync_meta/{metaId} {
+      allow get: if isAdmin() && isValidId(metaId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(metaId) && isValidSyncMeta(incoming());
+      allow update: if isAdmin() && isValidId(metaId) && isValidSyncMeta(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastSyncAt', 'syncedByEmail', 'totalDocs', 'part1Count', 'part2Count']);
+      allow delete: if isAdmin() && isValidId(metaId);
+    }
+
+    // ------------------------------------------------------------------------
+    // PART 1: PRICE COMPARISON (cmp_*) — ZERO links to cpn_*
+    // ------------------------------------------------------------------------
+    match /cmp_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().is_active == true || isAdmin());
+      allow list: if resource.data.is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCmpCategory(incoming());
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCmpCategory(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name_nl', 'slug', 'parent_id', 'description_nl', 'icon_name', 'meta_title', 'meta_description', 'sort_order', 'is_active', 'created_at']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /cmp_merchants/{merchantId} {
+      allow get: if isValidId(merchantId);
+      allow list: if resource.data.is_trusted_nl == true || isAdmin();
+      allow create: if isAdmin() && isValidId(merchantId) && isValidCmpMerchant(incoming());
+      allow update: if isAdmin() && isValidId(merchantId) && isValidCmpMerchant(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'logo_url', 'affiliate_network', 'default_tracking_params', 'is_trusted_nl', 'rating', 'created_at']);
+      allow delete: if isAdmin() && isValidId(merchantId);
+    }
+
+    match /cmp_products/{productId} {
+      allow get: if isValidId(productId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isAdmin() && isValidId(productId) && isValidCmpProduct(incoming());
+      allow update: if isAdmin() && isValidId(productId) && isValidCmpProduct(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title_nl', 'slug', 'brand', 'sku', 'ean_gtin', 'description_nl',
+          'image_url', 'gallery_urls', 'specs', 'primary_category_id', 'category_ids',
+          'lowest_price_eur', 'original_price_eur', 'rating_avg', 'review_count',
+          'is_featured', 'status', 'created_at', 'updated_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /cmp_product_offers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if resource.data.price_eur >= 0 || isAdmin();
+      allow create: if isAdmin() && isValidId(offerId) && isValidCmpOffer(incoming());
+      allow update: if isAdmin() && isValidId(offerId) && isValidCmpOffer(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'product_id', 'merchant_id', 'external_product_id', 'price_eur', 'old_price_eur',
+          'shipping_cost_eur', 'availability_status', 'delivery_text', 'affiliate_url', 'last_synced_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(offerId);
+    }
+
+    match /cmp_cms_pages/{pageId} {
+      allow get: if isValidId(pageId) && (existing().is_published == true || isAdmin());
+      allow list: if resource.data.is_published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(pageId) && isValidCmpCmsPage(incoming());
+      allow update: if isAdmin() && isValidId(pageId) && isValidCmpCmsPage(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title_nl', 'slug', 'content_mdx_or_html', 'meta_title', 'meta_description', 'is_published', 'updated_at']);
+      allow delete: if isAdmin() && isValidId(pageId);
+    }
+
+    match /cmp_blog_posts/{postId} {
+      allow get: if isValidId(postId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isAdmin() && isValidId(postId) && isValidCmpBlogPost(incoming());
+      allow update: if isAdmin() && isValidId(postId) && isValidCmpBlogPost(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title_nl', 'slug', 'excerpt_nl', 'content_mdx_or_html', 'cover_image_url',
+          'category_id', 'product_ids', 'meta_title', 'meta_description', 'status',
+          'published_at', 'updated_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    // ------------------------------------------------------------------------
+    // PART 2: STANDALONE DEALYX COUPONS (cpn_*) — ZERO links to cmp_*
+    // ------------------------------------------------------------------------
+    match /cpn_brands/{brandId} {
+      allow get: if isValidId(brandId) && (existing().is_active == true || isAdmin());
+      allow list: if resource.data.is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(brandId) && isValidCpnBrand(incoming());
+      allow update: if isAdmin() && isValidId(brandId) && isValidCpnBrand(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'logo_url', 'website_url', 'affiliate_url', 'description',
+          'meta_title', 'meta_description', 'is_featured', 'is_active', 'created_at', 'updated_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(brandId);
+    }
+
+    match /cpn_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().is_active == true || isAdmin());
+      allow list: if resource.data.is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCpnCategory(incoming());
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCpnCategory(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'parent_id', 'description', 'meta_title', 'meta_description', 'sort_order', 'is_active', 'created_at']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /cpn_deals/{dealId} {
+      allow get: if isValidId(dealId) && (existing().is_active == true || isAdmin());
+      allow list: if resource.data.is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(dealId) && isValidCpnDeal(incoming());
+      allow update: if isAdmin() && isValidId(dealId) && isValidCpnDeal(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brand_id', 'category_ids', 'deal_type', 'title', 'description', 'code',
+          'discount_badge', 'min_spend_eur', 'affiliate_url', 'verified_at', 'expires_at',
+          'is_exclusive', 'is_featured', 'is_active', 'priority', 'click_count',
+          'success_rate', 'terms', 'created_at', 'updated_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(dealId);
+    }
+
+    match /cpn_sponsored_offers/{bannerId} {
+      allow get: if isValidId(bannerId) && (existing().is_active == true || isAdmin());
+      allow list: if resource.data.is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(bannerId) && isValidCpnBanner(incoming());
+      allow update: if isAdmin() && isValidId(bannerId) && isValidCpnBanner(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'badge', 'title', 'subtitle', 'shop_name', 'shop_slug', 'discount_text',
+          'image_url', 'affiliate_url', 'placement', 'is_sponsored', 'sort_order', 'is_active'
+        ]);
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    match /cpn_blog_posts/{postId} {
+      allow get: if isValidId(postId) && (existing().is_published == true || isAdmin());
+      allow list: if resource.data.is_published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(postId) && isValidCpnBlogPost(incoming());
+      allow update: if isAdmin() && isValidId(postId) && isValidCpnBlogPost(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'category_label', 'excerpt', 'content_mdx_or_html',
+          'cover_image_url', 'published_at', 'meta_title', 'meta_description', 'is_published'
+        ]);
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    match /cpn_pages/{pageId} {
+      allow get: if isValidId(pageId) && (existing().is_published == true || isAdmin());
+      allow list: if resource.data.is_published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(pageId) && isValidCpnPage(incoming());
+      allow update: if isAdmin() && isValidId(pageId) && isValidCpnPage(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'slug', 'content_mdx_or_html', 'meta_title', 'meta_description', 'is_published', 'updated_at']);
+      allow delete: if isAdmin() && isValidId(pageId);
+    }
+
+    // PII Isolated: newsletter subscribers can only be created with consent; strictly admin read/delete
+    match /cpn_newsletter_subscribers/{subscriberId} {
+      allow get: if isAdmin() && isValidId(subscriberId);
+      allow list: if isAdmin();
+      allow create: if isValidId(subscriberId) && isValidCpnNewsletter(incoming());
+      allow update: if isAdmin() && isValidId(subscriberId) && isValidCpnNewsletter(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'consent_accepted', 'subscribed_at']);
+      allow delete: if isAdmin() && isValidId(subscriberId);
     }
   }
 }
