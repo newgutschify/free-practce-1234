@@ -30,6 +30,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { getBrandWordmarkClass } from './brandStyles';
 import type { GutscheinBrand, GutscheinDeal } from './types';
 
 interface BrandStorePageProps {
@@ -73,32 +74,7 @@ const TOC_ITEMS = [
   { id: 'faq', label: 'Veelgestelde vragen (FAQ)', icon: HelpCircle },
 ];
 
-function getBrandWordmarkClass(slug: string): string {
-  switch (slug) {
-    case 'allpowers':
-      return 'text-[#0F172A] tracking-tighter font-black uppercase';
-    case 'praxis':
-      return 'text-[#EAB308] bg-[#0A3761] px-2.5 py-1 rounded tracking-wide font-black uppercase';
-    case 'zalando':
-      return 'text-[#FF6600] tracking-tight font-black';
-    case 'mediamarkt':
-      return 'text-[#DC2626] tracking-tight font-extrabold';
-    case 'ikea':
-      return 'text-[#0058A3] tracking-wider font-black';
-    case 'douglas':
-      return 'text-[#0F172A] tracking-widest font-semibold uppercase';
-    case 'adidas':
-      return 'text-[#0F172A] tracking-tight font-extrabold lowercase';
-    case 'booking-com':
-      return 'text-[#003580] tracking-tight font-extrabold';
-    case 'home24':
-      return 'text-[#0A3761] tracking-tight font-extrabold lowercase';
-    case 'nike':
-      return 'text-[#0F172A] tracking-widest font-black uppercase italic';
-    default:
-      return 'text-[#0A3761] font-extrabold';
-  }
-}
+
 
 function getHostname(url: string): string {
   try {
@@ -853,7 +829,8 @@ export function BrandStorePage({
               Gemiddeld kortingspercentage bij {brand.name} door het jaar heen.
             </p>
 
-            <div className="mt-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 pt-6 pb-4">
+            <div className="mt-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 pt-6 pb-4 overflow-x-auto">
+              <div className="min-w-[480px]">
               <div className="relative h-[220px] flex items-end gap-2 sm:gap-3 border-b border-[#CBD5E1] pl-9">
                 {/* Horizontal gridlines */}
                 {[25, 20, 15, 10, 5, 0].map((tick) => (
@@ -917,6 +894,7 @@ export function BrandStorePage({
                     {m}
                   </div>
                 ))}
+              </div>
               </div>
             </div>
 

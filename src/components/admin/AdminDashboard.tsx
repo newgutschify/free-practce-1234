@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   FileText,
   FolderTree,
+  Image as ImageIcon,
   LayoutDashboard,
   Link2,
   LogOut,
@@ -25,6 +26,7 @@ import {
   type AdminCmsPage,
 } from './CmsAndBlogManager';
 import { CsvImportManager, type ImportJob } from './CsvImportManager';
+import { GutscheineBannersManager, type AdminCpnBanner } from './GutscheineBannersManager';
 import { GutscheineBrandsManager, type AdminCpnBrand } from './GutscheineBrandsManager';
 import { GutscheineCategoriesManager, type AdminCpnCategory } from './GutscheineCategoriesManager';
 import { GutscheineCsvImport } from './GutscheineCsvImport';
@@ -50,6 +52,7 @@ type AdminTab =
   | 'cmp-blog'
   | 'cmp-redirects'
   | 'cpn-overview'
+  | 'cpn-banners'
   | 'cpn-brands'
   | 'cpn-categories'
   | 'cpn-deals'
@@ -66,6 +69,7 @@ const TAB_TO_PATH: Record<AdminTab, string> = {
   'cmp-blog': '/admin/comparison/blog',
   'cmp-redirects': '/admin/comparison/redirects',
   'cpn-overview': '/admin/gutscheine',
+  'cpn-banners': '/admin/gutscheine/banners',
   'cpn-brands': '/admin/gutscheine/brands',
   'cpn-categories': '/admin/gutscheine/categories',
   'cpn-deals': '/admin/gutscheine/deals',
@@ -75,6 +79,7 @@ const TAB_TO_PATH: Record<AdminTab, string> = {
 };
 
 function pathToTab(pathname: string): AdminTab {
+  if (pathname.startsWith('/admin/gutscheine/banners')) return 'cpn-banners';
   if (pathname.startsWith('/admin/gutscheine/brands')) return 'cpn-brands';
   if (pathname.startsWith('/admin/gutscheine/categories')) return 'cpn-categories';
   if (pathname.startsWith('/admin/gutscheine/deals')) return 'cpn-deals';
@@ -103,6 +108,7 @@ const CMP_NAV: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] =
 
 const CPN_NAV: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'cpn-overview', label: 'Overzicht', icon: LayoutDashboard },
+  { id: 'cpn-banners', label: 'Hero & Banners', icon: ImageIcon },
   { id: 'cpn-brands', label: 'Brands / Shops', icon: Store },
   { id: 'cpn-categories', label: 'Coupon Categorieën', icon: FolderTree },
   { id: 'cpn-deals', label: 'Deals & Codes', icon: Tag },
@@ -139,6 +145,7 @@ export function AdminDashboard({
 
   // Part 2 state (cpn_*)
   const [cpnDash, setCpnDash] = useState<GutscheineDashboardData | null>(null);
+  const [cpnBanners, setCpnBanners] = useState<AdminCpnBanner[]>([]);
   const [cpnBrands, setCpnBrands] = useState<AdminCpnBrand[]>([]);
   const [cpnCategories, setCpnCategories] = useState<AdminCpnCategory[]>([]);
   const [cpnDeals, setCpnDeals] = useState<AdminCpnDeal[]>([]);
@@ -164,6 +171,7 @@ export function AdminDashboard({
         cmpJobRes,
         cmpRedirRes,
         cpnDashRes,
+        cpnBannerRes,
         cpnBrandRes,
         cpnCatRes,
         cpnDealRes,
@@ -178,6 +186,7 @@ export function AdminDashboard({
         apiRequest<{ jobs: ImportJob[] }>('/api/admin/comparison/import-jobs'),
         apiRequest<{ redirects: RedirectRule[] }>('/api/admin/redirects?module=comparison'),
         apiRequest<GutscheineDashboardData>('/api/admin/gutscheine/dashboard'),
+        apiRequest<{ banners: AdminCpnBanner[] }>('/api/admin/gutscheine/banners'),
         apiRequest<{ brands: AdminCpnBrand[] }>('/api/admin/gutscheine/brands'),
         apiRequest<{ categories: AdminCpnCategory[] }>('/api/admin/gutscheine/categories'),
         apiRequest<{ deals: AdminCpnDeal[] }>('/api/admin/gutscheine/deals'),
@@ -193,6 +202,7 @@ export function AdminDashboard({
       setCmpRedirects(cmpRedirRes.redirects);
 
       setCpnDash(cpnDashRes);
+      setCpnBanners(cpnBannerRes.banners);
       setCpnBrands(cpnBrandRes.brands);
       setCpnCategories(cpnCatRes.categories);
       setCpnDeals(cpnDealRes.deals);
@@ -263,12 +273,31 @@ export function AdminDashboard({
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC]">
       {/* Dual-Workspace Sidebar */}
       <aside className="w-full lg:w-[272px] shrink-0 bg-[#0A3761] text-white flex flex-col">
-        <div className="px-5 py-5 border-b border-white/10">
-          <div className="text-[16px] font-extrabold tracking-tight">
-            Dual-Module <span className="text-[#FF8533]">Admin</span>
+        <div className="px-5 py-4 lg:py-5 border-b border-white/10 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[16px] font-extrabold tracking-tight">
+              Dual-Module <span className="text-[#FF8533]">Admin</span>
+            </div>
+            <div className="mt-1 text-[12px] text-white/70">
+              Ingelogd als <strong className="text-white">{user.username}</strong>
+            </div>
           </div>
-          <div className="mt-1.5 text-[12px] text-white/70">
-            Ingelogd als <strong className="text-white">{user.username}</strong>
+          <div className="flex lg:hidden items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onBackToSite('/kortingscode')}
+              className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11.5px] font-bold text-[#10B981] hover:bg-white/20"
+            >
+              Dealyx
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white/85 hover:bg-white/20"
+              aria-label="Uitloggen"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </div>
 
@@ -299,10 +328,10 @@ export function AdminDashboard({
             </div>
           </div>
 
-          {/* Workspace 2: Gutscheine / Coupons */}
+          {/* Workspace 2: Dealyx / Coupons */}
           <div>
             <div className="px-3 mb-1.5 text-[10.5px] font-extrabold uppercase tracking-widest text-[#10B981]">
-              2. Gutscheine (/gutscheine)
+              2. Dealyx (/kortingscode)
             </div>
             <div className="flex lg:flex-col gap-1">
               {CPN_NAV.map((item) => {
@@ -351,11 +380,11 @@ export function AdminDashboard({
           </button>
           <button
             type="button"
-            onClick={() => onBackToSite('/gutscheine')}
+            onClick={() => onBackToSite('/kortingscode')}
             className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 font-semibold text-[#10B981] hover:bg-white/20"
           >
             <Tag className="h-3.5 w-3.5" />
-            <span>Open Gutscheine (/gutscheine)</span>
+            <span>Open Dealyx (/kortingscode)</span>
           </button>
           <button
             type="button"
@@ -410,9 +439,17 @@ export function AdminDashboard({
           />
         )}
 
-        {/* Part 2: Gutscheine Views */}
+        {/* Part 2: Dealyx / Coupons Views */}
         {activeTab === 'cpn-overview' && cpnDash && (
           <GutscheineOverview data={cpnDash} onNavigate={(t) => selectTab(t as AdminTab)} />
+        )}
+        {activeTab === 'cpn-banners' && (
+          <GutscheineBannersManager
+            banners={cpnBanners}
+            brands={cpnBrands}
+            onRefresh={refreshAll}
+            onToast={onToast}
+          />
         )}
         {activeTab === 'cpn-brands' && (
           <GutscheineBrandsManager brands={cpnBrands} onRefresh={refreshAll} onToast={onToast} />

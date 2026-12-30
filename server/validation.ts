@@ -193,8 +193,35 @@ export const cpnCsvImportCommitSchema = z.object({
 });
 
 export const cpnNewsletterSchema = z.object({
-  email: z.string().trim().email('Bitte gib eine gültige E-Mail-Adresse ein.').max(200),
+  email: z.string().trim().email('Vul een geldig e-mailadres in.').max(200),
   consent: z.literal(true, {
-    message: 'Bitte stimme der Datenschutzerklärung zu.',
+    message: 'Ga akkoord met het privacybeleid om je in te schrijven.',
   }),
 });
+
+export const cpnBannerSchema = z.object({
+  badge: z.enum(['Gesponsord', 'HOT DEAL', 'GESPONSERT', 'HOT OFFER']).default('Gesponsord'),
+  title: z.string().trim().min(2, 'Titel is verplicht.').max(180),
+  subtitle: z.string().trim().max(320).optional().default(''),
+  shop_name: z.string().trim().min(1, 'Winkelnaam is verplicht.').max(100),
+  shop_slug: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .default('')
+    .refine((val) => !val || /^[a-z0-9-]+$/.test(val), {
+      message: 'Winkelslug mag alleen kleine letters, cijfers en streepjes bevatten.',
+    }),
+  discount_text: z.string().trim().min(1, 'Kortingstekst is verplicht.').max(40),
+  image_url: safeUrlSchema,
+  affiliate_url: safeUrlSchema,
+  placement: z.enum(['hero', 'highlight']).default('hero'),
+  is_sponsored: z.boolean().default(true),
+  is_active: z.boolean().default(true),
+});
+
+export const cpnBannerReorderSchema = z.object({
+  orderedIds: z.array(z.string().trim().min(1).max(128)).min(1).max(100),
+});
+

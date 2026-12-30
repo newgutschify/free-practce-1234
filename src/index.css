@@ -26,6 +26,12 @@
     scroll-behavior: smooth;
     background-color: #f8fafc;
     color: #0f172a;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
   }
 
   button,

@@ -155,7 +155,11 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
-  const isGutscheineRoute = pathname === '/gutscheine' || pathname.startsWith('/gutscheine/');
+  const isGutscheineRoute =
+    pathname === '/kortingscode' ||
+    pathname.startsWith('/kortingscode/') ||
+    pathname === '/gutscheine' ||
+    pathname.startsWith('/gutscheine/');
 
   const showToast = useCallback((message: string) => {
     setToast(message);

@@ -45,6 +45,8 @@ import {
   cmpCsvImportCommitSchema,
   cmpMerchantSchema,
   cmpProductSchema,
+  cpnBannerReorderSchema,
+  cpnBannerSchema,
   cpnBrandSchema,
   cpnCategorySchema,
   cpnCsvImportCommitSchema,
@@ -347,18 +349,20 @@ async function startServer() {
   app.get('/go/offer/:offerId', handleOfferRedirect);
   app.get('/go/:offerId', handleOfferRedirect);
 
-  // Part 2: Standalone Gutscheine coupon redirect
-  app.get('/gutscheine/go/:couponId', (req, res) => {
+  // Part 2: Standalone Dealyx coupon tracking redirect
+  const handleCouponRedirect = (req: Request, res: Response) => {
     const db = loadDb();
     const deal = db.cpn_deals.find((d) => d.id === req.params.couponId && d.is_active);
     if (!deal || !isSafeHttpUrl(deal.affiliate_url)) {
-      res.status(404).send('Gutschein niet gevonden.');
+      res.status(404).send('Kortingscode of deal niet gevonden.');
       return;
     }
     deal.click_count = (deal.click_count || 0) + 1;
     saveDb(db);
     res.redirect(302, deal.affiliate_url);
-  });
+  };
+  app.get('/kortingscode/go/:couponId', handleCouponRedirect);
+  app.get('/gutscheine/go/:couponId', handleCouponRedirect);
 
   // ==========================================
   // SEPARATE XML SITEMAPS (ZERO CROSS-LINKS)
@@ -398,45 +402,47 @@ async function startServer() {
     res.send(buildSitemapXml(urls));
   });
 
-  app.get('/gutscheine/sitemap.xml', (req, res) => {
+  const sendCouponsSitemap = (req: Request, res: Response) => {
     const db = loadDb();
     const base = getBaseOrigin(req);
     const urls: { loc: string; lastmod?: string; priority?: string }[] = [
-      { loc: `${base}/gutscheine`, priority: '1.0' },
-      { loc: `${base}/gutscheine/deals`, priority: '0.9' },
-      { loc: `${base}/gutscheine/brands`, priority: '0.8' },
-      { loc: `${base}/gutscheine/blog`, priority: '0.8' },
+      { loc: `${base}/kortingscode`, priority: '1.0' },
+      { loc: `${base}/kortingscode/deals`, priority: '0.9' },
+      { loc: `${base}/kortingscode/merken`, priority: '0.8' },
+      { loc: `${base}/kortingscode/bespaartips`, priority: '0.8' },
     ];
     for (const brand of db.cpn_brands.filter((b) => b.is_active)) {
       urls.push({
-        loc: `${base}/gutscheine/brands/${brand.slug}`,
+        loc: `${base}/kortingscode/${brand.slug}`,
         lastmod: brand.updated_at,
         priority: '0.9',
       });
     }
     for (const cat of db.cpn_categories.filter((c) => c.is_active)) {
       urls.push({
-        loc: `${base}/gutscheine/category/${cat.slug}`,
+        loc: `${base}/kortingscode/${cat.slug}`,
         priority: '0.8',
       });
     }
     for (const post of db.cpn_blog_posts.filter((p) => p.is_published)) {
       urls.push({
-        loc: `${base}/gutscheine/blog/${post.slug}`,
+        loc: `${base}/kortingscode/bespaartips/${post.slug}`,
         lastmod: post.published_at,
         priority: '0.7',
       });
     }
     for (const page of db.cpn_pages.filter((p) => p.is_published)) {
       urls.push({
-        loc: `${base}/gutscheine/${page.slug}`,
+        loc: `${base}/kortingscode/${page.slug}`,
         lastmod: page.updated_at,
         priority: '0.5',
       });
     }
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.send(buildSitemapXml(urls));
-  });
+  };
+  app.get('/kortingscode/sitemap.xml', sendCouponsSitemap);
+  app.get('/gutscheine/sitemap.xml', sendCouponsSitemap);
 
   // ==========================================
   // SEPARATE PUBLIC READ APIs
@@ -518,12 +524,12 @@ async function startServer() {
   // Public Newsletter signup strictly for Dealyx (Part 2)
   app.post('/api/public/coupons/newsletter', (req, res) => {
     if (!verifyCsrf(req)) {
-      res.status(403).json({ error: 'Ungültige Anfrage-Herkunft.' });
+      res.status(403).json({ error: 'Ongeldige aanvraag-herkomst.' });
       return;
     }
     const parsed = cpnNewsletterSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Bitte prüfe deine Eingaben.' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Controleer je gegevens.' });
       return;
     }
     const db = loadDb();
@@ -533,7 +539,7 @@ async function startServer() {
       res.status(200).json({
         ok: true,
         alreadySubscribed: true,
-        message: 'Diese E-Mail-Adresse ist bereits für den Dealyx-Newsletter angemeldet.',
+        message: 'Dit e-mailadres is al ingeschreven voor de Dealyx nieuwsbrief.',
       });
       return;
     }
@@ -546,7 +552,7 @@ async function startServer() {
     saveDb(db);
     res.status(201).json({
       ok: true,
-      message: 'Vielen Dank! Du erhältst ab sofort die besten Dealyx-Deals per E-Mail.',
+      message: 'Bedankt! Je ontvangt voortaan de beste Dealyx deals in je inbox.',
     });
   });
 
@@ -1747,6 +1753,95 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // cpn_sponsored_offers (Hero Slider Banners & Sponsored Full Banners)
+  app.get('/api/admin/gutscheine/banners', requireAdmin, (_req, res) => {
+    res.json({ banners: loadDb().cpn_sponsored_offers });
+  });
+
+  app.post('/api/admin/gutscheine/banners', requireAdmin, (req, res) => {
+    const parsed = cpnBannerSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const created = {
+      id: newId(parsed.data.placement === 'hero' ? 'cpn_home_hero' : 'hl'),
+      badge: parsed.data.badge,
+      title: parsed.data.title,
+      subtitle: parsed.data.subtitle || undefined,
+      shop_name: parsed.data.shop_name,
+      shop_slug: parsed.data.shop_slug || undefined,
+      discount_text: parsed.data.discount_text,
+      image_url: parsed.data.image_url,
+      affiliate_url: parsed.data.affiliate_url,
+      placement: parsed.data.placement,
+      is_sponsored: parsed.data.is_sponsored,
+      is_active: parsed.data.is_active,
+    };
+    db.cpn_sponsored_offers.push(created);
+    saveDb(db);
+    res.status(201).json({ banner: created });
+  });
+
+  app.put('/api/admin/gutscheine/banners/:id', requireAdmin, (req, res) => {
+    const parsed = cpnBannerSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const banner = db.cpn_sponsored_offers.find((b) => b.id === req.params.id);
+    if (!banner) {
+      res.status(404).json({ error: 'Banner niet gevonden.' });
+      return;
+    }
+    banner.badge = parsed.data.badge;
+    banner.title = parsed.data.title;
+    banner.subtitle = parsed.data.subtitle || undefined;
+    banner.shop_name = parsed.data.shop_name;
+    banner.shop_slug = parsed.data.shop_slug || undefined;
+    banner.discount_text = parsed.data.discount_text;
+    banner.image_url = parsed.data.image_url;
+    banner.affiliate_url = parsed.data.affiliate_url;
+    banner.placement = parsed.data.placement;
+    banner.is_sponsored = parsed.data.is_sponsored;
+    banner.is_active = parsed.data.is_active;
+    saveDb(db);
+    res.json({ banner });
+  });
+
+  app.post('/api/admin/gutscheine/banners/reorder', requireAdmin, (req, res) => {
+    const parsed = cpnBannerReorderSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const byId = new Map(db.cpn_sponsored_offers.map((b) => [b.id, b]));
+    const reordered: typeof db.cpn_sponsored_offers = [];
+    for (const id of parsed.data.orderedIds) {
+      const item = byId.get(id);
+      if (item) {
+        reordered.push(item);
+        byId.delete(id);
+      }
+    }
+    for (const remaining of byId.values()) {
+      reordered.push(remaining);
+    }
+    db.cpn_sponsored_offers = reordered;
+    saveDb(db);
+    res.json({ banners: db.cpn_sponsored_offers });
+  });
+
+  app.delete('/api/admin/gutscheine/banners/:id', requireAdmin, (req, res) => {
+    const db = loadDb();
+    db.cpn_sponsored_offers = db.cpn_sponsored_offers.filter((b) => b.id !== req.params.id);
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
   // Optional Coupon CSV Import
   app.get('/api/admin/gutscheine/import-jobs', requireAdmin, (_req, res) => {
     res.json({ jobs: loadDb().cpn_import_jobs });
@@ -1924,13 +2019,18 @@ async function startServer() {
       req.path.startsWith('/assets/') ||
       req.path.startsWith('/uploads/') ||
       req.path === '/sitemap-comparison.xml' ||
+      req.path === '/kortingscode/sitemap.xml' ||
       req.path === '/gutscheine/sitemap.xml'
     ) {
       next();
       return;
     }
     const db = loadDb();
-    const isCouponPath = req.path === '/gutscheine' || req.path.startsWith('/gutscheine/');
+    const isCouponPath =
+      req.path === '/kortingscode' ||
+      req.path.startsWith('/kortingscode/') ||
+      req.path === '/gutscheine' ||
+      req.path.startsWith('/gutscheine/');
     const targetModule: RedirectModule = isCouponPath ? 'coupons' : 'comparison';
     const match = db.slug_redirects.find(
       (item) => item.module === targetModule && item.old_path === req.path,

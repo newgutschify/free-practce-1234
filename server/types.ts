@@ -226,12 +226,16 @@ export interface CpnPageRecord {
 
 export interface CpnSponsoredOfferRecord {
   id: string;
-  badge: 'GESPONSERT' | 'HOT OFFER';
+  badge: 'Gesponsord' | 'HOT DEAL' | 'GESPONSERT' | 'HOT OFFER';
   title: string;
+  subtitle?: string;
   shop_name: string;
+  shop_slug?: string;
   discount_text: string;
   image_url: string;
   affiliate_url: string;
+  placement?: 'hero' | 'highlight';
+  is_sponsored?: boolean;
   is_active: boolean;
 }
 
