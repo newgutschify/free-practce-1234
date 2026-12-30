@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   RotateCcw,
   X,
 } from 'lucide-react';
-import { AdminDashboard } from './components/admin/AdminDashboard';
 import { Footer } from './components/Footer';
-import { GutscheineApp } from './components/gutscheine/GutscheineApp';
 import { Header } from './components/Header';
+
+const AdminDashboard = lazy(() =>
+  import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
+);
+const GutscheineApp = lazy(() =>
+  import('./components/gutscheine/GutscheineApp').then((m) => ({ default: m.GutscheineApp })),
+);
 import { IdealoHome } from './components/IdealoHome';
 import { LoginModal } from './components/LoginModal';
 import { PriceComparisonModal } from './components/PriceComparisonModal';
@@ -262,12 +267,12 @@ export default function App() {
   // Independent SEO title for Comparison module
   useEffect(() => {
     if (isAdminRoute || isGutscheineRoute) return;
-    document.title = 'HuisTuinVergelijk.nl – Slimme Prijsvergelijker voor Huis & Tuin';
+    document.title = 'Dealyx.nl – Prijsvergelijker & Beste Deals voor Nederland';
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc) {
       metaDesc.setAttribute(
         'content',
-        'Vergelijk realtime de laagste prijzen voor tuinmeubelen, robotmaaiers, barbecues en klusgereedschap bij 150+ Nederlandse winkels.',
+        'Vergelijk realtime de laagste prijzen voor de beste producten bij vertrouwde Nederlandse webshops op Dealyx.nl.',
       );
     }
   }, [isAdminRoute, isGutscheineRoute, pathname]);
@@ -278,11 +283,19 @@ export default function App() {
   if (isAdminRoute) {
     return (
       <>
-        <AdminDashboard
-          onBackToSite={(target = '/') => navigatePath(target)}
-          onCatalogUpdated={loadComparisonCatalog}
-          onToast={showToast}
-        />
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-[#0A3761] font-semibold text-[14px]">
+              Beheerpaneel laden...
+            </div>
+          }
+        >
+          <AdminDashboard
+            onBackToSite={(target = '/') => navigatePath(target)}
+            onCatalogUpdated={loadComparisonCatalog}
+            onToast={showToast}
+          />
+        </Suspense>
         {toast && (
           <div
             role="status"
@@ -298,11 +311,21 @@ export default function App() {
   }
 
   // ==========================================
-  // ROUTE GROUP 2: STANDALONE /gutscheine
+  // ROUTE GROUP 2: STANDALONE /kortingscode
   // ZERO shared Header, Footer, State or Cross-Links
   // ==========================================
   if (isGutscheineRoute) {
-    return <GutscheineApp pathname={pathname} onNavigate={navigatePath} />;
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-[#0A3761] font-semibold text-[14px]">
+            Dealyx aanbiedingen laden...
+          </div>
+        }
+      >
+        <GutscheineApp pathname={pathname} onNavigate={navigatePath} />
+      </Suspense>
+    );
   }
 
   // ==========================================

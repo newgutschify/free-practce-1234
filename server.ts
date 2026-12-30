@@ -296,7 +296,17 @@ function getCategoryPath(db: ReturnType<typeof loadDb>, catId: string): string {
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'on');
+    if (isProduction && req.headers['x-forwarded-proto'] === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
   app.use(cookieParser());
   app.use(express.json({ limit: '10mb' }));
 
@@ -312,6 +322,7 @@ async function startServer() {
       res.status(404).end();
       return;
     }
+    res.setHeader('Cache-Control', 'public, max-age=86400');
     res.sendFile(resolved);
   });
 
@@ -2124,8 +2135,8 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use('/assets', express.static(path.resolve(distDir, 'assets'), { maxAge: '30d', immutable: true }));
-    app.use('/src/assets', express.static(path.resolve(distDir, 'src/assets'), { maxAge: '7d' }));
+    app.use('/assets', express.static(path.resolve(distDir, 'assets'), { maxAge: '1y', immutable: true }));
+    app.use('/src/assets', express.static(path.resolve(distDir, 'src/assets'), { maxAge: '30d' }));
     app.use(express.static(distDir, { index: false, maxAge: '1h' }));
     app.get('*', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
@@ -2135,7 +2146,7 @@ async function startServer() {
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `Dual-module platform server actief (${isProduction ? 'productie' : 'ontwikkeling'}) op poort ${PORT}`,
+      `Dealyx.nl server actief (${isProduction ? 'productie' : 'ontwikkeling'}) op poort ${PORT}`,
     );
   });
 

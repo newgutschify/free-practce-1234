@@ -19,6 +19,9 @@ import {
   X,
 } from 'lucide-react';
 import { CategoryId } from '../types/catalog';
+import { DealyxLogo } from './DealyxLogo';
+
+export { DealyxLogo };
 
 interface HeaderProps {
   searchQuery: string;
@@ -37,35 +40,7 @@ interface HeaderProps {
 }
 
 export function BrandLogo() {
-  return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap shrink-0">
-      <svg
-        width="30"
-        height="30"
-        viewBox="0 0 36 36"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <path
-          d="M6.5 9.5C6.5 7.843 7.843 6.5 9.5 6.5H17.8C18.596 6.5 19.359 6.816 19.921 7.379L29.121 16.579C30.293 17.75 30.293 19.65 29.121 20.821L20.821 29.121C19.65 30.293 17.75 30.293 16.579 29.121L7.379 19.921C6.816 19.359 6.5 18.596 6.5 17.8V9.5Z"
-          fill="#FF6600"
-        />
-        <circle cx="12.5" cy="12.5" r="2.2" fill="#0A3761" />
-        <path
-          d="M17 24.5C17 19.5 21.5 15.5 27.5 15.5C27.5 21.5 23.5 25.5 18.5 25.5C17.8 25.5 17.2 25.1 17 24.5Z"
-          fill="#10B981"
-          stroke="#FFFFFF"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span className="text-[19px] font-extrabold tracking-tight text-white leading-none">
-        Huis<span className="text-[#FF6600]">Tuin</span>
-      </span>
-    </span>
-  );
+  return <DealyxLogo dark />;
 }
 
 const CATEGORY_STRIP: {
@@ -116,9 +91,9 @@ export function Header({
           type="button"
           onClick={onResetHome}
           className="text-left focus-visible:outline-white rounded-md py-1 shrink-0"
-          aria-label="HuisTuinVergelijk.nl home"
+          aria-label="Dealyx.nl home"
         >
-          <BrandLogo />
+          <DealyxLogo dark />
         </button>
 
         {/* Extra-wide rounded white search bar centered */}

@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'huistuinvergelijk',
+      name: 'dealyx',
       script: 'dist-server/server.js',
       instances: 1,
       exec_mode: 'fork',

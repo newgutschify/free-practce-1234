@@ -10,7 +10,7 @@ export async function apiRequest<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(options.headers);
-  headers.set('X-Requested-With', 'HuisTuinVergelijk');
+  headers.set('X-Requested-With', 'Dealyx');
   if (inMemoryToken) {
     headers.set('Authorization', `Bearer ${inMemoryToken}`);
   }

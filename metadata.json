@@ -1,6 +1,6 @@
 {
   "name": "HuisTuinVergelijk.nl",
-  "description": "Onafhankelijke Nederlandse prijsvergelijker en kortingscodes voor Huis & Tuin. Vergelijk realtime prijzen van bouwmarkten en webshops.",
+  "description": "Dealyx.nl — Onafhankelijke Nederlandse prijsvergelijker en geverifieerde kortingscodes voor de beste producten en deals.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

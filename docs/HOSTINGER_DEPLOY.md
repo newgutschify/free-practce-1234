@@ -1,4 +1,4 @@
-# HuisTuinVergelijk.nl — Hostinger Deployment Guide
+# Dealyx.nl — Hostinger Deployment Guide
 
 This app is a full-stack **React + Vite + Express** web application (with `/admin`, CSV imports, `/go/:offerId` affiliate redirects, SEO `308` redirects, CMS pages, and buying guide blogs).
 
@@ -19,7 +19,7 @@ Because it uses a Node.js backend, deploy it using **Hostinger Node.js Web App H
    ```env
    NODE_ENV=production
    PORT=3000
-   APP_URL=https://huistuinvergelijk.nl
+   APP_URL=https://dealyx.nl
    ADMIN_USERNAME=shahzaib
    ADMIN_PASSWORD=<your-strong-password>
    SESSION_SECRET=<random-64-char-hex-string>
@@ -40,8 +40,8 @@ curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt-get install -y nodejs nginx certbot python3-certbot-nginx
 sudo npm install -g pm2
 
-# 2. Upload or clone repo into /var/www/huistuinvergelijk
-cd /var/www/huistuinvergelijk
+# 2. Upload or clone repo into /var/www/dealyx
+cd /var/www/dealyx
 cp .env.example .env
 # Edit .env with your real APP_URL, ADMIN_USERNAME, ADMIN_PASSWORD, and SESSION_SECRET
 
@@ -55,12 +55,12 @@ pm2 save
 pm2 startup
 ```
 
-Add this Nginx site config (`/etc/nginx/sites-available/huistuinvergelijk`):
+Add this Nginx site config (`/etc/nginx/sites-available/dealyx`):
 
 ```nginx
 server {
     listen 80;
-    server_name huistuinvergelijk.nl www.huistuinvergelijk.nl;
+    server_name dealyx.nl www.dealyx.nl;
     client_max_body_size 16M;
 
     location / {
@@ -79,7 +79,7 @@ server {
 Enable the site and issue free SSL:
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/huistuinvergelijk /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/dealyx /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d huistuinvergelijk.nl -d www.huistuinvergelijk.nl
+sudo certbot --nginx -d dealyx.nl -d www.dealyx.nl
 ```

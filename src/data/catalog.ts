@@ -253,7 +253,7 @@ export const INITIAL_COUPONS: Coupon[] = [
     discountBadge: '€20,- VOORDEEL',
     verificationText: 'Geverifieerd · Exclusief',
     validUntil: '15 september',
-    code: 'PRAXIS20HTV',
+    code: 'PRAXIS20',
     actionType: 'code',
     category: 'klus',
     minSpend: 'Min. besteding €100,-',

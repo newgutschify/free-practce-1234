@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { ArrowLeft, KeyRound, Lock, ShieldCheck } from 'lucide-react';
-import { BrandLogo } from '../Header';
+import { DealyxLogo } from '../DealyxLogo';
 import { apiRequest, setAdminToken } from '../../lib/api';
 
 interface AdminLoginProps {
@@ -59,7 +59,7 @@ export function AdminLogin({
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       <div className="bg-[#0A3761] px-6 py-4 flex items-center justify-between">
         <button type="button" onClick={onBackToSite} className="focus-visible:outline-white rounded">
-          <BrandLogo />
+          <DealyxLogo dark />
         </button>
         <button
           type="button"

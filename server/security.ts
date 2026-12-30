@@ -117,8 +117,8 @@ export function clearSessionCookie(req: Request, res: Response): void {
 }
 
 export function verifyCsrf(req: Request): boolean {
-  // Custom header check (always safe for SPA fetch calls)
-  if (req.headers['x-requested-with'] === 'HuisTuinVergelijk') {
+  const reqWith = req.headers['x-requested-with'];
+  if (reqWith === 'Dealyx' || reqWith === 'HuisTuinVergelijk') {
     return true;
   }
   const origin = req.headers.origin;

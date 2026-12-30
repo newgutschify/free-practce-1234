@@ -1,7 +1,7 @@
 import { CATEGORIES } from '../data/catalog';
 import { CategoryId } from '../types/catalog';
 import type { PublicCmsPage } from './PublicContentViews';
-import { BrandLogo } from './Header';
+import { DealyxLogo } from './DealyxLogo';
 
 interface FooterProps {
   cmsPages?: PublicCmsPage[];
@@ -21,10 +21,10 @@ export function Footer({
       <div className="mx-auto max-w-[1360px] px-4 sm:px-6 py-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-10 border-b border-white/10">
           <div className="md:col-span-5">
-            <BrandLogo />
+            <DealyxLogo dark />
             <p className="mt-4 max-w-[42ch] text-[13.5px] leading-[1.6] text-slate-300">
-              HuisTuinVergelijk.nl is de onafhankelijke Nederlandse prijsvergelijker voor
-              alles in en rondom het huis. Transparant vergeleken op totaalprijs inclusief verzending.
+              Dealyx.nl is het onafhankelijke Nederlandse platform voor prijsvergelijking
+              en de beste deals voor wonen, tuin en dagelijks shoppen. Transparant vergeleken op totaalprijs inclusief verzending.
             </p>
           </div>
 
@@ -130,7 +130,7 @@ export function Footer({
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12.5px] text-slate-300/85">
-          <span>© 2026 HuisTuinVergelijk.nl · Alle rechten voorbehouden.</span>
+          <span>© 2026 Dealyx.nl · Alle rechten voorbehouden.</span>
           <span>Prijzen zijn inclusief btw en kunnen per winkel wijzigen.</span>
         </div>
       </div>

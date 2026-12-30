@@ -16,6 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { apiRequest, setAdminToken } from '../../lib/api';
+import { DealyxLogo } from '../DealyxLogo';
 import { AdminLogin } from './AdminLogin';
 import { AdminOverview, type DashboardData } from './AdminOverview';
 import { CategoriesManager, type AdminCategory } from './CategoriesManager';
@@ -275,11 +276,9 @@ export function AdminDashboard({
       <aside className="w-full lg:w-[272px] shrink-0 bg-[#0A3761] text-white flex flex-col">
         <div className="px-5 py-4 lg:py-5 border-b border-white/10 flex items-center justify-between gap-3">
           <div>
-            <div className="text-[16px] font-extrabold tracking-tight">
-              Dual-Module <span className="text-[#FF8533]">Admin</span>
-            </div>
-            <div className="mt-1 text-[12px] text-white/70">
-              Ingelogd als <strong className="text-white">{user.username}</strong>
+            <DealyxLogo dark size="sm" />
+            <div className="mt-1.5 text-[11.5px] font-semibold text-white/75">
+              Admin Portaal · <strong className="text-white">{user.username}</strong>
             </div>
           </div>
           <div className="flex lg:hidden items-center gap-2">
