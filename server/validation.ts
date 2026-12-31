@@ -42,6 +42,37 @@ export const changePasswordSchema = z.object({
   newPassword: z.string().min(8, 'Nieuw wachtwoord moet minimaal 8 tekens zijn.').max(200),
 });
 
+export const adminRoleSchema = z.enum(['super_admin', 'part1_admin', 'part2_admin']);
+
+export const adminUserCreateSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Gebruikersnaam moet minimaal 3 tekens zijn.')
+    .max(64)
+    .regex(/^[a-zA-Z0-9._-]+$/, 'Gebruik alleen letters, cijfers, punten of streepjes.'),
+  display_name: z.string().trim().max(100).optional().default(''),
+  password: z.string().min(8, 'Wachtwoord moet minimaal 8 tekens zijn.').max(200),
+  role: adminRoleSchema,
+});
+
+export const adminUserUpdateSchema = z.object({
+  display_name: z.string().trim().max(100).optional(),
+  role: adminRoleSchema,
+  password: z
+    .string()
+    .max(200)
+    .optional()
+    .refine((val) => !val || val.length >= 8, {
+      message: 'Nieuw wachtwoord moet minimaal 8 tekens zijn.',
+    }),
+});
+
+export const categoryFaqSchema = z.object({
+  question: z.string().trim().min(2, 'Vraag is verplicht.').max(260),
+  answer: z.string().trim().min(2, 'Antwoord is verplicht.').max(2000),
+});
+
 // ==========================================
 // PART 1: PRICE COMPARISON (cmp_*)
 // ==========================================
@@ -50,9 +81,13 @@ export const cmpCategorySchema = z.object({
   slug: slugSchema.optional(),
   parent_id: z.string().trim().max(128).nullable().optional(),
   description_nl: z.string().trim().max(1000).default(''),
+  bottom_content_nl: z.string().max(40_000).default(''),
+  faqs: z.array(categoryFaqSchema).max(20).default([]),
   icon_name: z.string().trim().max(64).default('Folder'),
   meta_title: z.string().trim().max(160).default(''),
   meta_description: z.string().trim().max(320).default(''),
+  canonical_url: optionalSafeUrlSchema.transform((v) => v ?? ''),
+  robots_index: z.boolean().default(true),
   sort_order: z.coerce.number().int().min(0).max(9999).default(0),
   is_active: z.boolean().default(true),
 });
@@ -105,6 +140,7 @@ export const cmpCmsPageSchema = z.object({
   content_mdx_or_html: z.string().max(60_000).default(''),
   meta_title: z.string().trim().max(160).default(''),
   meta_description: z.string().trim().max(320).default(''),
+  canonical_url: optionalSafeUrlSchema.transform((v) => v ?? ''),
   is_published: z.boolean().default(true),
 });
 
@@ -115,9 +151,11 @@ export const cmpBlogPostSchema = z.object({
   content_mdx_or_html: z.string().max(60_000).default(''),
   cover_image_url: optionalSafeUrlSchema,
   category_id: z.string().trim().max(128).nullable().optional(),
+  category_label: z.string().trim().max(80).optional().default(''),
   product_ids: z.array(z.string().trim().min(1).max(128)).max(24).default([]),
   meta_title: z.string().trim().max(160).default(''),
   meta_description: z.string().trim().max(320).default(''),
+  canonical_url: optionalSafeUrlSchema.transform((v) => v ?? ''),
   status: z.enum(['draft', 'published']).default('draft'),
 });
 

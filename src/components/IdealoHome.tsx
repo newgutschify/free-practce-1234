@@ -386,7 +386,7 @@ export function IdealoHome({
       energyLabel: 'A',
       fallbackBrand: 'DYSON',
       fallbackColor: '#4338CA',
-      category: 'indoor',
+      category: 'binnen',
     },
     {
       id: 'husqvarna-automower-305',
@@ -428,7 +428,7 @@ export function IdealoHome({
       energyLabel: 'E',
       fallbackBrand: 'SAMSUNG',
       fallbackColor: '#1E3A8A',
-      category: 'dining-kitchen',
+      category: 'keuken-eten',
     },
   ];
 
@@ -512,7 +512,7 @@ export function IdealoHome({
       id: 'lente',
       label: 'Outdoor & Tuin',
       image: IMG_GARDEN_HERO,
-      onClick: () => onSelectCategory('outdoor'),
+      onClick: () => onSelectCategory('buiten'),
     },
     {
       id: 'bbq',
@@ -524,7 +524,7 @@ export function IdealoHome({
       id: 'slim',
       label: 'Indoor & Smart',
       image: IMG_HUE_LAMP,
-      onClick: () => onSelectCategory('indoor'),
+      onClick: () => onSelectCategory('binnen'),
     },
   ];
 
@@ -617,7 +617,7 @@ export function IdealoHome({
                   </h2>
                   <button
                     type="button"
-                    onClick={() => onSelectCategory('outdoor')}
+                    onClick={() => onSelectCategory('buiten')}
                     className="mt-4 self-start rounded-md border-2 border-white bg-transparent px-5 py-2 text-[13.5px] font-bold text-white hover:bg-white hover:text-[#0A3761] transition-colors"
                   >
                     Ontdek nu
@@ -680,7 +680,7 @@ export function IdealoHome({
           <div className="mt-6 text-center">
             <button
               type="button"
-              onClick={() => onNavigatePath('/category/outdoor')}
+              onClick={() => onNavigatePath('/categorie/buiten')}
               className="inline-flex items-center justify-center rounded-md bg-[#0A3761] px-7 py-2.5 text-[13.5px] font-bold text-white hover:bg-[#11497D] transition-colors"
             >
               Bekijk alle deals
@@ -794,17 +794,17 @@ export function IdealoHome({
                     {
                       label: 'Indoor',
                       image: IMG_HUE_LAMP,
-                      onClick: () => onSelectCategory('indoor'),
+                      onClick: () => onSelectCategory('binnen'),
                     },
                     {
                       label: 'Outdoor',
                       image: IMG_BOSCH_MOWER,
-                      onClick: () => onSelectCategory('outdoor'),
+                      onClick: () => onSelectCategory('buiten'),
                     },
                     {
                       label: 'Dining & Kitchen',
                       image: IMG_KARCHER,
-                      onClick: () => onSelectCategory('dining-kitchen'),
+                      onClick: () => onSelectCategory('keuken-eten'),
                     },
                   ].map((tile) => (
                     <button
@@ -861,7 +861,7 @@ export function IdealoHome({
                   </h2>
                   <button
                     type="button"
-                    onClick={() => onNavigatePath('/category/tuinmeubelen-loungesets')}
+                    onClick={() => onNavigatePath('/categorie/tuinmeubelen-loungesets')}
                     className="mt-4 self-start rounded-md border-2 border-white bg-white/10 px-5 py-2 text-[13.5px] font-bold text-white backdrop-blur-[2px] hover:bg-white hover:text-[#0A3761] transition-colors"
                   >
                     Vind tuinmeubeldeals

@@ -979,7 +979,7 @@ export function DealyxHome({
         <div className="mt-8 text-center">
           <button
             type="button"
-            onClick={() => onNavigate('/kortingscode/deals')}
+            onClick={() => onNavigate('/kortingscode/aanbiedingen')}
             className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border-2 border-[#0A3761] bg-white px-6 py-3 text-[14px] font-bold text-[#0A3761] hover:bg-[#0A3761] hover:text-white transition-colors"
           >
             <span>Bekijk alle {deals.length} kortingscodes &amp; deals</span>
@@ -1056,7 +1056,7 @@ export function DealyxHome({
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('/kortingscode/bespaartips')}
+              onClick={() => onNavigate('/blog')}
               className="inline-flex items-center gap-1 text-[13.5px] font-bold text-[#FF6600] hover:underline whitespace-nowrap"
             >
               <span>Alle artikelen</span>
@@ -1068,7 +1068,7 @@ export function DealyxHome({
             {blogPosts.slice(0, 3).map((post) => (
               <article
                 key={post.id}
-                onClick={() => onNavigate(`/kortingscode/bespaartips/${post.slug}`)}
+                onClick={() => onNavigate(`/blog/${post.slug}`)}
                 className="group cursor-pointer rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden transition-all duration-150 hover:-translate-y-0.5 hover:border-[#FF6600] hover:shadow-md"
               >
                 <div className="aspect-video w-full bg-gradient-to-br from-slate-100 to-slate-200 overflow-hidden">

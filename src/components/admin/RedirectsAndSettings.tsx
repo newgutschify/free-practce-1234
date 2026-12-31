@@ -118,9 +118,11 @@ export function RedirectsManager({
 
 export function AdminSettings({
   username,
+  isSuperAdmin = true,
   onToast,
 }: {
   username: string;
+  isSuperAdmin?: boolean;
   onToast: (msg: string) => void;
 }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -159,12 +161,16 @@ export function AdminSettings({
   }, []);
 
   useEffect(() => {
+    if (!isSuperAdmin) {
+      setFbLoading(false);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, (user) => {
       setFbUser(user);
       void loadFirebaseStatus(user);
     });
     return unsub;
-  }, [loadFirebaseStatus]);
+  }, [isSuperAdmin, loadFirebaseStatus]);
 
   const handleGoogleSignIn = async () => {
     setFbAuthBusy(true);
@@ -280,7 +286,8 @@ export function AdminSettings({
         </p>
       </div>
 
-      {/* Firebase Cloud Database Card */}
+      {/* Firebase Cloud Database Card (Super Admin only) */}
+      {isSuperAdmin && (
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -409,6 +416,7 @@ export function AdminSettings({
           <code className="font-mono text-[#0A3761]">firebase-applet-config.json</code>. Deel 1 (<code className="font-mono">cmp_*</code>) en Deel 2 (<code className="font-mono">cpn_*</code>) blijven strikt gescheiden.
         </p>
       </section>
+      )}
 
       <form onSubmit={handleSubmit} className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-4">
         <div className="flex items-center gap-2 text-[16px] font-bold text-[#0A3761]">
@@ -437,15 +445,38 @@ export function AdminSettings({
         </button>
       </form>
 
-      <div className="rounded-xl border border-slate-200 bg-[#F0F4F8] p-5 text-[13px] text-slate-700 space-y-2">
+      <div className="rounded-xl border border-slate-200 bg-[#F0F4F8] p-5 text-[13px] text-slate-700 space-y-2.5">
         <div className="flex items-center gap-2 font-bold text-[#0A3761]">
           <ShieldCheck className="h-4 w-4 text-[#10B981]" />
-          <span>Dual-Module Sitemaps &amp; Scheiding</span>
+          <span>Automatische Nederlandse XML Sitemaps</span>
         </div>
-        <ul className="list-disc list-inside space-y-1 text-[12.5px]">
-          <li>Price Comparison Sitemap: <code className="font-mono">/sitemap-comparison.xml</code></li>
-          <li>Dealyx Coupons Sitemap: <code className="font-mono">/kortingscode/sitemap.xml</code></li>
-          <li>Database: <strong>Firebase Firestore</strong> (strikt gescheiden <code className="font-mono">cmp_*</code> &amp; <code className="font-mono">cpn_*</code> collecties)</li>
+        <p className="text-[12.5px] text-slate-600">
+          Elke nieuwe categorie, subcategorie, product, winkel, blogartikel of pagina wordt automatisch toegevoegd.
+        </p>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[12px]">
+          {[
+            '/sitemap.xml',
+            '/sitemap-paginas.xml',
+            '/sitemap-hoofdcategorieen.xml',
+            '/sitemap-subcategorieen.xml',
+            '/sitemap-producten.xml',
+            '/sitemap-blog.xml',
+            '/sitemap-kortingscode-paginas.xml',
+            '/sitemap-kortingscode-winkels.xml',
+            '/sitemap-kortingscode-categorieen.xml',
+            '/robots.txt',
+          ].map((sm) => (
+            <li key={sm}>
+              <a
+                href={sm}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-[#0A3761] hover:text-[#FF6600] hover:underline"
+              >
+                {sm}
+              </a>
+            </li>
+          ))}
         </ul>
       </div>
     </div>

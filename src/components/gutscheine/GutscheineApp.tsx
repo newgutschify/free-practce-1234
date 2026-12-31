@@ -79,7 +79,9 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
     if (pathname.startsWith('/gutscheine/blog/')) {
       return `/kortingscode/bespaartips/${pathname.slice('/gutscheine/blog/'.length)}`;
     }
-    if (pathname === '/gutscheine/deals') return '/kortingscode/deals';
+    if (pathname === '/gutscheine/deals' || pathname === '/kortingscode/deals') {
+      return '/kortingscode/aanbiedingen';
+    }
     if (pathname.startsWith('/gutscheine/')) {
       return `/kortingscode/${pathname.slice('/gutscheine/'.length)}`;
     }
@@ -87,14 +89,15 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
   }, [pathname]);
 
   useEffect(() => {
-    if (pathname.startsWith('/gutscheine') && normalizedPath !== pathname) {
+    if ((pathname.startsWith('/gutscheine') || pathname === '/kortingscode/deals') && normalizedPath !== pathname) {
       window.history.replaceState({}, '', normalizedPath);
     }
   }, [pathname, normalizedPath]);
 
   // Clean Dutch slug routing under /kortingscode
   const isHomepage = normalizedPath === '/kortingscode' || normalizedPath === '/kortingscode/';
-  const isDealsDirectory = normalizedPath === '/kortingscode/deals';
+  const isDealsDirectory =
+    normalizedPath === '/kortingscode/aanbiedingen' || normalizedPath === '/kortingscode/deals';
   const isBrandsDirectory =
     normalizedPath === '/kortingscode/bedrijven' || normalizedPath === '/kortingscode/merken';
   const isSpecialOffersDirectory = normalizedPath === '/kortingscode/speciale-aanbiedingen';
@@ -171,6 +174,26 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
     document.title = title;
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute('content', desc);
+
+    // Sync canonical URL (point shared blog & legal pages to their single unified root URL)
+    let canonicalHref = `${window.location.origin}${normalizedPath}`;
+    if (activeBlogPost) {
+      canonicalHref = `${window.location.origin}/blog/${activeBlogPost.slug}`;
+    } else if (isBlogDirectory) {
+      canonicalHref = `${window.location.origin}/blog`;
+    } else if (
+      activePage &&
+      !['bedrijven', 'speciale-aanbiedingen', 'categorieen'].includes(activePage.slug)
+    ) {
+      canonicalHref = `${window.location.origin}/${activePage.slug}`;
+    }
+    let canonicalLink = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute('href', canonicalHref);
 
     const scriptId = 'dealyx-collection-jsonld';
     const existing = document.getElementById(scriptId);
@@ -314,7 +337,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
           onSelectDeal={setSelectedDeal}
         />
       ) : isDealsDirectory ? (
-        /* ALL DEALS DIRECTORY: /kortingscode/deals */
+        /* ALL DEALS DIRECTORY: /kortingscode/aanbiedingen */
         <div className="mx-auto max-w-[1280px] px-4 sm:px-6 py-8 sm:py-10 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
@@ -437,7 +460,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
         <div className="mx-auto max-w-[820px] px-4 sm:px-6 py-10">
           <button
             type="button"
-            onClick={() => onNavigate('/kortingscode/bespaartips')}
+            onClick={() => onNavigate('/blog')}
             className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#0A3761] hover:text-[#FF6600] mb-5"
           >
             <ArrowLeft className="h-4 w-4" /> Alle bespaartips
@@ -482,7 +505,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
             {blogPosts.map((post) => (
               <article
                 key={post.id}
-                onClick={() => onNavigate(`/kortingscode/bespaartips/${post.slug}`)}
+                onClick={() => onNavigate(`/blog/${post.slug}`)}
                 className="group cursor-pointer rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden transition-all hover:border-[#FF6600] hover:shadow-md"
               >
                 <div className="aspect-video w-full overflow-hidden bg-slate-100">

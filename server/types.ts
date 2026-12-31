@@ -8,11 +8,14 @@ export type CouponDealType = 'code' | 'deal';
 // ==========================================
 // SHARED INFRASTRUCTURE (ADMIN + REDIRECTS)
 // ==========================================
+export type AdminRole = 'super_admin' | 'part1_admin' | 'part2_admin';
+
 export interface AdminUserRecord {
   id: string;
   username: string;
+  display_name?: string;
   password_hash: string;
-  role: 'super_admin' | 'admin' | 'editor';
+  role: AdminRole | 'admin' | 'editor';
   created_at: string;
   updated_at: string;
 }
@@ -29,15 +32,24 @@ export interface SlugRedirectRecord {
 // PART 1: PRICE COMPARISON (cmp_*)
 // Strictly NO links or FKs to cpn_* tables
 // ==========================================
+export interface CategoryFaqItem {
+  question: string;
+  answer: string;
+}
+
 export interface CmpCategoryRecord {
   id: string;
   name_nl: string;
   slug: string;
   parent_id: string | null;
   description_nl: string;
+  bottom_content_nl?: string;
+  faqs?: CategoryFaqItem[];
   icon_name: string;
   meta_title: string;
   meta_description: string;
+  canonical_url?: string;
+  robots_index?: boolean;
   sort_order: number;
   is_active: boolean;
   created_at: string;
@@ -128,6 +140,7 @@ export interface CmpCmsPageRecord {
   content_mdx_or_html: string;
   meta_title: string;
   meta_description: string;
+  canonical_url?: string;
   is_published: boolean;
   updated_at: string;
 }
@@ -140,9 +153,11 @@ export interface CmpBlogPostRecord {
   content_mdx_or_html: string;
   cover_image_url: string | null;
   category_id: string | null;
+  category_label?: string;
   product_ids: string[];
   meta_title: string;
   meta_description: string;
+  canonical_url?: string;
   status: BlogStatus;
   published_at: string | null;
   updated_at: string;

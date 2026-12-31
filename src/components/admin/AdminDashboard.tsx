@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -14,6 +14,7 @@ import {
   Store,
   Tag,
   Upload,
+  Users,
 } from 'lucide-react';
 import { apiRequest, setAdminToken } from '../../lib/api';
 import { DealyxLogo } from '../DealyxLogo';
@@ -44,14 +45,13 @@ import {
   RedirectsManager,
   type RedirectRule,
 } from './RedirectsAndSettings';
+import { UsersManager, type AdminRole, type AdminUserItem } from './UsersManager';
 
 type AdminTab =
   | 'cmp-overview'
   | 'cmp-categories'
   | 'cmp-products'
   | 'cmp-import'
-  | 'cmp-pages'
-  | 'cmp-blog'
   | 'cmp-redirects'
   | 'cpn-overview'
   | 'cpn-banners'
@@ -61,6 +61,9 @@ type AdminTab =
   | 'cpn-pages'
   | 'cpn-import'
   | 'cpn-redirects'
+  | 'cmp-blog'
+  | 'cmp-pages'
+  | 'users'
   | 'settings';
 
 const TAB_TO_PATH: Record<AdminTab, string> = {
@@ -68,8 +71,6 @@ const TAB_TO_PATH: Record<AdminTab, string> = {
   'cmp-categories': '/admin/comparison/categories',
   'cmp-products': '/admin/comparison/products',
   'cmp-import': '/admin/comparison/import',
-  'cmp-pages': '/admin/comparison/pages',
-  'cmp-blog': '/admin/comparison/blog',
   'cmp-redirects': '/admin/comparison/redirects',
   'cpn-overview': '/admin/gutscheine',
   'cpn-banners': '/admin/gutscheine/banners',
@@ -79,10 +80,14 @@ const TAB_TO_PATH: Record<AdminTab, string> = {
   'cpn-pages': '/admin/gutscheine/pages',
   'cpn-import': '/admin/gutscheine/import',
   'cpn-redirects': '/admin/gutscheine/redirects',
+  'cmp-blog': '/admin/comparison/blog',
+  'cmp-pages': '/admin/comparison/pages',
+  users: '/admin/users',
   settings: '/admin/settings',
 };
 
 function pathToTab(pathname: string): AdminTab {
+  if (pathname.startsWith('/admin/users')) return 'users';
   if (pathname.startsWith('/admin/gutscheine/banners')) return 'cpn-banners';
   if (pathname.startsWith('/admin/gutscheine/brands')) return 'cpn-brands';
   if (pathname.startsWith('/admin/gutscheine/categories')) return 'cpn-categories';
@@ -101,13 +106,22 @@ function pathToTab(pathname: string): AdminTab {
   return 'cmp-overview';
 }
 
+function normalizeRole(role?: string): AdminRole {
+  if (role === 'part1_admin' || role === 'part2_admin' || role === 'super_admin') return role;
+  return 'super_admin';
+}
+
+const ROLE_LABELS: Record<AdminRole, string> = {
+  super_admin: 'Volledige admin',
+  part1_admin: 'Deel 1: Prijsvergelijker',
+  part2_admin: 'Deel 2: Kortingscodes',
+};
+
 const CMP_NAV: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'cmp-overview', label: 'Overzicht', icon: LayoutDashboard },
   { id: 'cmp-categories', label: 'Categorieën & SEO', icon: FolderTree },
   { id: 'cmp-products', label: 'Producten & Offers', icon: Package },
   { id: 'cmp-import', label: 'Awin CSV Import', icon: FileSpreadsheet },
-  { id: 'cmp-pages', label: 'CMS Pagina’s', icon: FileText },
-  { id: 'cmp-blog', label: 'Blog & Koopgidsen', icon: BookOpen },
   { id: 'cmp-redirects', label: 'SEO Redirects (308)', icon: Link2 },
 ];
 
@@ -117,10 +131,18 @@ const CPN_NAV: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'cpn-brands', label: 'Brands / Shops', icon: Store },
   { id: 'cpn-categories', label: 'Coupon Categorieën', icon: FolderTree },
   { id: 'cpn-deals', label: 'Deals & Codes', icon: Tag },
-  { id: 'cpn-pages', label: 'Statische pagina’s', icon: FileText },
+  { id: 'cpn-pages', label: 'Hub-pagina’s (Deel 2)', icon: FileText },
   { id: 'cpn-import', label: 'Coupon CSV Import', icon: Upload },
   { id: 'cpn-redirects', label: 'SEO Redirects (308)', icon: Link2 },
 ];
+
+const SHARED_NAV: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'cmp-blog', label: 'Blog & Bespaartips', icon: BookOpen },
+  { id: 'cmp-pages', label: 'Over ons, Contact & Juridisch', icon: FileText },
+];
+
+const CMP_TABS = new Set<AdminTab>(CMP_NAV.map((n) => n.id));
+const CPN_TABS = new Set<AdminTab>(CPN_NAV.map((n) => n.id));
 
 interface AdminDashboardProps {
   onBackToSite: (path?: string) => void;
@@ -136,7 +158,7 @@ export function AdminDashboard({
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
-  const [user, setUser] = useState<{ username: string; role: string } | null>(null);
+  const [user, setUser] = useState<{ username: string; display_name?: string; role: string } | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>(() => pathToTab(window.location.pathname));
 
   // Part 1 state (cmp_*)
@@ -144,10 +166,12 @@ export function AdminDashboard({
   const [cmpCategories, setCmpCategories] = useState<AdminCategory[]>([]);
   const [cmpMerchants, setCmpMerchants] = useState<AdminMerchant[]>([]);
   const [cmpProducts, setCmpProducts] = useState<AdminProduct[]>([]);
-  const [cmpPages, setCmpPages] = useState<AdminCmsPage[]>([]);
-  const [cmpPosts, setCmpPosts] = useState<AdminBlogPost[]>([]);
   const [cmpJobs, setCmpJobs] = useState<ImportJob[]>([]);
   const [cmpRedirects, setCmpRedirects] = useState<RedirectRule[]>([]);
+
+  // Shared Dealyx.nl state
+  const [cmpPages, setCmpPages] = useState<AdminCmsPage[]>([]);
+  const [cmpPosts, setCmpPosts] = useState<AdminBlogPost[]>([]);
 
   // Part 2 state (cpn_*)
   const [cpnDash, setCpnDash] = useState<GutscheineDashboardData | null>(null);
@@ -158,6 +182,29 @@ export function AdminDashboard({
   const [cpnPages, setCpnPages] = useState<AdminCpnPage[]>([]);
   const [cpnRedirects, setCpnRedirects] = useState<RedirectRule[]>([]);
 
+  // Super Admin Users state
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+
+  const role = normalizeRole(user?.role);
+  const isSuperAdmin = role === 'super_admin';
+  const canAccessPart1 = isSuperAdmin || role === 'part1_admin';
+  const canAccessPart2 = isSuperAdmin || role === 'part2_admin';
+
+  const isTabAllowed = useCallback(
+    (tab: AdminTab, targetRole: AdminRole): boolean => {
+      if (tab === 'users') return targetRole === 'super_admin';
+      if (CMP_TABS.has(tab)) return targetRole === 'super_admin' || targetRole === 'part1_admin';
+      if (CPN_TABS.has(tab)) return targetRole === 'super_admin' || targetRole === 'part2_admin';
+      return true; // shared blog, shared legal pages, settings
+    },
+    [],
+  );
+
+  const allowedLandingTab = useMemo<AdminTab>(
+    () => (canAccessPart1 ? 'cmp-overview' : 'cpn-overview'),
+    [canAccessPart1],
+  );
+
   const selectTab = useCallback((tab: AdminTab) => {
     setActiveTab(tab);
     const nextPath = TAB_TO_PATH[tab];
@@ -166,61 +213,107 @@ export function AdminDashboard({
     }
   }, []);
 
-  const loadAllAdminData = useCallback(async () => {
-    try {
-      const [
-        cmpDashRes,
-        cmpCatRes,
-        cmpMerchRes,
-        cmpProdRes,
-        cmpPgRes,
-        cmpBlogRes,
-        cmpJobRes,
-        cmpRedirRes,
-        cpnDashRes,
-        cpnBannerRes,
-        cpnBrandRes,
-        cpnCatRes,
-        cpnDealRes,
-        cpnPageRes,
-        cpnRedirRes,
-      ] = await Promise.all([
-        apiRequest<DashboardData>('/api/admin/comparison/dashboard'),
-        apiRequest<{ categories: AdminCategory[] }>('/api/admin/comparison/categories'),
-        apiRequest<{ merchants: AdminMerchant[] }>('/api/admin/comparison/merchants'),
-        apiRequest<{ products: AdminProduct[] }>('/api/admin/comparison/products'),
-        apiRequest<{ pages: AdminCmsPage[] }>('/api/admin/comparison/cms-pages'),
-        apiRequest<{ posts: AdminBlogPost[] }>('/api/admin/comparison/blog-posts'),
-        apiRequest<{ jobs: ImportJob[] }>('/api/admin/comparison/import-jobs'),
-        apiRequest<{ redirects: RedirectRule[] }>('/api/admin/redirects?module=comparison'),
-        apiRequest<GutscheineDashboardData>('/api/admin/gutscheine/dashboard'),
-        apiRequest<{ banners: AdminCpnBanner[] }>('/api/admin/gutscheine/banners'),
-        apiRequest<{ brands: AdminCpnBrand[] }>('/api/admin/gutscheine/brands'),
-        apiRequest<{ categories: AdminCpnCategory[] }>('/api/admin/gutscheine/categories'),
-        apiRequest<{ deals: AdminCpnDeal[] }>('/api/admin/gutscheine/deals'),
-        apiRequest<{ pages: AdminCpnPage[] }>('/api/admin/gutscheine/pages'),
-        apiRequest<{ redirects: RedirectRule[] }>('/api/admin/redirects?module=coupons'),
-      ]);
-      setCmpDash(cmpDashRes);
-      setCmpCategories(cmpCatRes.categories);
-      setCmpMerchants(cmpMerchRes.merchants);
-      setCmpProducts(cmpProdRes.products);
-      setCmpPages(cmpPgRes.pages);
-      setCmpPosts(cmpBlogRes.posts);
-      setCmpJobs(cmpJobRes.jobs);
-      setCmpRedirects(cmpRedirRes.redirects);
+  // Redirect to permitted tab whenever user role resolves or tab changes
+  useEffect(() => {
+    if (!authenticated || !user) return;
+    if (!isTabAllowed(activeTab, role)) {
+      selectTab(allowedLandingTab);
+    }
+  }, [authenticated, user, role, activeTab, isTabAllowed, allowedLandingTab, selectTab]);
 
-      setCpnDash(cpnDashRes);
-      setCpnBanners(cpnBannerRes.banners);
-      setCpnBrands(cpnBrandRes.brands);
-      setCpnCategories(cpnCatRes.categories);
-      setCpnDeals(cpnDealRes.deals);
-      setCpnPages(cpnPageRes.pages);
-      setCpnRedirects(cpnRedirRes.redirects);
+  const loadAllAdminData = useCallback(async () => {
+    if (!user) return;
+    const currentRole = normalizeRole(user.role);
+    const allowP1 = currentRole === 'super_admin' || currentRole === 'part1_admin';
+    const allowP2 = currentRole === 'super_admin' || currentRole === 'part2_admin';
+    const allowUsers = currentRole === 'super_admin';
+
+    try {
+      const tasks: Promise<void>[] = [
+        // Shared pages & blog (all authenticated roles)
+        apiRequest<{ pages: AdminCmsPage[] }>('/api/admin/comparison/cms-pages').then((r) =>
+          setCmpPages(r.pages),
+        ),
+        apiRequest<{ posts: AdminBlogPost[] }>('/api/admin/comparison/blog-posts').then((r) =>
+          setCmpPosts(r.posts),
+        ),
+      ];
+
+      if (allowP1) {
+        tasks.push(
+          apiRequest<DashboardData>('/api/admin/comparison/dashboard').then(setCmpDash),
+          apiRequest<{ categories: AdminCategory[] }>('/api/admin/comparison/categories').then(
+            (r) => setCmpCategories(r.categories),
+          ),
+          apiRequest<{ merchants: AdminMerchant[] }>('/api/admin/comparison/merchants').then((r) =>
+            setCmpMerchants(r.merchants),
+          ),
+          apiRequest<{ products: AdminProduct[] }>('/api/admin/comparison/products').then((r) =>
+            setCmpProducts(r.products),
+          ),
+          apiRequest<{ jobs: ImportJob[] }>('/api/admin/comparison/import-jobs').then((r) =>
+            setCmpJobs(r.jobs),
+          ),
+          apiRequest<{ redirects: RedirectRule[] }>(
+            '/api/admin/redirects?module=comparison',
+          ).then((r) => setCmpRedirects(r.redirects)),
+        );
+      } else {
+        setCmpDash(null);
+        setCmpCategories([]);
+        setCmpMerchants([]);
+        setCmpProducts([]);
+        setCmpJobs([]);
+        setCmpRedirects([]);
+      }
+
+      if (allowP2) {
+        tasks.push(
+          apiRequest<GutscheineDashboardData>('/api/admin/gutscheine/dashboard').then(setCpnDash),
+          apiRequest<{ banners: AdminCpnBanner[] }>('/api/admin/gutscheine/banners').then((r) =>
+            setCpnBanners(r.banners),
+          ),
+          apiRequest<{ brands: AdminCpnBrand[] }>('/api/admin/gutscheine/brands').then((r) =>
+            setCpnBrands(r.brands),
+          ),
+          apiRequest<{ categories: AdminCpnCategory[] }>('/api/admin/gutscheine/categories').then(
+            (r) => setCpnCategories(r.categories),
+          ),
+          apiRequest<{ deals: AdminCpnDeal[] }>('/api/admin/gutscheine/deals').then((r) =>
+            setCpnDeals(r.deals),
+          ),
+          apiRequest<{ pages: AdminCpnPage[] }>('/api/admin/gutscheine/pages').then((r) =>
+            setCpnPages(r.pages),
+          ),
+          apiRequest<{ redirects: RedirectRule[] }>('/api/admin/redirects?module=coupons').then(
+            (r) => setCpnRedirects(r.redirects),
+          ),
+        );
+      } else {
+        setCpnDash(null);
+        setCpnBanners([]);
+        setCpnBrands([]);
+        setCpnCategories([]);
+        setCpnDeals([]);
+        setCpnPages([]);
+        setCpnRedirects([]);
+      }
+
+      if (allowUsers) {
+        tasks.push(
+          apiRequest<{ users: AdminUserItem[] }>('/api/admin/users').then((r) =>
+            setAdminUsers(r.users),
+          ),
+        );
+      } else {
+        setAdminUsers([]);
+      }
+
+      await Promise.all(tasks);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Kon beheergegevens niet laden.');
     }
-  }, [onToast]);
+  }, [user, onToast]);
 
   const refreshAll = useCallback(async () => {
     await Promise.all([loadAllAdminData(), onCatalogUpdated()]);
@@ -233,9 +326,11 @@ export function AdminDashboard({
   }, []);
 
   useEffect(() => {
-    apiRequest<{ authenticated: boolean; needsSetup: boolean; user: { username: string; role: string } | null }>(
-      '/api/admin/session',
-    )
+    apiRequest<{
+      authenticated: boolean;
+      needsSetup: boolean;
+      user: { username: string; display_name?: string; role: string } | null;
+    }>('/api/admin/session')
       .then((res) => {
         setAuthenticated(res.authenticated);
         setNeedsSetup(res.needsSetup);
@@ -246,8 +341,8 @@ export function AdminDashboard({
   }, []);
 
   useEffect(() => {
-    if (authenticated) void loadAllAdminData();
-  }, [authenticated, loadAllAdminData]);
+    if (authenticated && user) void loadAllAdminData();
+  }, [authenticated, user, loadAllAdminData]);
 
   const handleLogout = async () => {
     await apiRequest('/api/admin/logout', { method: 'POST' }).catch(() => undefined);
@@ -281,23 +376,28 @@ export function AdminDashboard({
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC]">
-      {/* Dual-Workspace Sidebar */}
-      <aside className="w-full lg:w-[272px] shrink-0 bg-[#0A3761] text-white flex flex-col">
+      {/* Role-Aware Sidebar */}
+      <aside className="w-full lg:w-[276px] shrink-0 bg-[#0A3761] text-white flex flex-col">
         <div className="px-5 py-4 lg:py-5 border-b border-white/10 flex items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <DealyxLogo dark size="sm" />
-            <div className="mt-1.5 text-[11.5px] font-semibold text-white/75">
-              Admin Portaal · <strong className="text-white">{user.username}</strong>
+            <div className="mt-1.5 text-[11.5px] font-semibold text-white/75 truncate">
+              <strong className="text-white">{user.display_name || user.username}</strong>
+            </div>
+            <div className="mt-0.5 inline-flex rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FDBA74]">
+              {ROLE_LABELS[role]}
             </div>
           </div>
           <div className="flex lg:hidden items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onBackToSite('/kortingscode')}
-              className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11.5px] font-bold text-[#10B981] hover:bg-white/20"
-            >
-              Dealyx
-            </button>
+            {canAccessPart2 && (
+              <button
+                type="button"
+                onClick={() => onBackToSite('/kortingscode')}
+                className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11.5px] font-bold text-[#10B981] hover:bg-white/20"
+              >
+                Dealyx
+              </button>
+            )}
             <button
               type="button"
               onClick={handleLogout}
@@ -311,38 +411,72 @@ export function AdminDashboard({
 
         <nav className="flex-1 overflow-x-auto lg:overflow-y-auto px-3 py-4 space-y-5">
           {/* Workspace 1: Price Comparison */}
-          <div>
-            <div className="px-3 mb-1.5 text-[10.5px] font-extrabold uppercase tracking-widest text-white/50">
-              1. Price Comparison (/)
+          {canAccessPart1 && (
+            <div>
+              <div className="px-3 mb-1.5 text-[10.5px] font-extrabold uppercase tracking-widest text-white/50">
+                1. Prijsvergelijker (/)
+              </div>
+              <div className="flex lg:flex-col gap-1">
+                {CMP_NAV.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectTab(item.id)}
+                      className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 text-left ${
+                        active
+                          ? 'bg-[#FF6600] text-white shadow-sm'
+                          : 'text-white/80 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="flex lg:flex-col gap-1">
-              {CMP_NAV.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => selectTab(item.id)}
-                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 text-left ${
-                      active ? 'bg-[#FF6600] text-white shadow-sm' : 'text-white/80 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
 
           {/* Workspace 2: Dealyx / Coupons */}
+          {canAccessPart2 && (
+            <div>
+              <div className="px-3 mb-1.5 text-[10.5px] font-extrabold uppercase tracking-widest text-[#10B981]">
+                2. Kortingscodes (/kortingscode)
+              </div>
+              <div className="flex lg:flex-col gap-1">
+                {CPN_NAV.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectTab(item.id)}
+                      className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 text-left ${
+                        active
+                          ? 'bg-[#10B981] text-white shadow-sm'
+                          : 'text-white/80 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Unified Shared Content (Single source for whole site) */}
           <div>
-            <div className="px-3 mb-1.5 text-[10.5px] font-extrabold uppercase tracking-widest text-[#10B981]">
-              2. Dealyx (/kortingscode)
+            <div className="px-3 mb-1.5 text-[10.5px] font-extrabold uppercase tracking-widest text-sky-300/80">
+              Gedeeld (Dealyx.nl)
             </div>
             <div className="flex lg:flex-col gap-1">
-              {CPN_NAV.map((item) => {
+              {SHARED_NAV.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
                 return (
@@ -351,7 +485,9 @@ export function AdminDashboard({
                     type="button"
                     onClick={() => selectTab(item.id)}
                     className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 text-left ${
-                      active ? 'bg-[#10B981] text-white shadow-sm' : 'text-white/80 hover:bg-white/10 hover:text-white'
+                      active
+                        ? 'bg-sky-500 text-white shadow-sm'
+                        : 'text-white/80 hover:bg-white/10 hover:text-white'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -362,13 +498,29 @@ export function AdminDashboard({
             </div>
           </div>
 
-          {/* Shared Settings */}
-          <div className="pt-2 border-t border-white/10">
+          {/* System / Users / Settings */}
+          <div className="pt-2 border-t border-white/10 space-y-1">
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => selectTab('users')}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors whitespace-nowrap text-left ${
+                  activeTab === 'users'
+                    ? 'bg-white/20 text-white'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Users className="h-4 w-4 shrink-0" />
+                <span>Gebruikers &amp; Rollen</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => selectTab('settings')}
               className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors whitespace-nowrap text-left ${
-                activeTab === 'settings' ? 'bg-white/20 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'
+                activeTab === 'settings'
+                  ? 'bg-white/20 text-white'
+                  : 'text-white/80 hover:bg-white/10 hover:text-white'
               }`}
             >
               <Settings className="h-4 w-4 shrink-0" />
@@ -408,13 +560,13 @@ export function AdminDashboard({
       {/* Main Content */}
       <div className="flex-1 min-w-0 p-5 sm:p-8 max-w-[1280px]">
         {/* Part 1: Comparison Views */}
-        {activeTab === 'cmp-overview' && cmpDash && (
+        {canAccessPart1 && activeTab === 'cmp-overview' && cmpDash && (
           <AdminOverview data={cmpDash} onNavigate={(t) => selectTab(t as AdminTab)} />
         )}
-        {activeTab === 'cmp-categories' && (
+        {canAccessPart1 && activeTab === 'cmp-categories' && (
           <CategoriesManager categories={cmpCategories} onRefresh={refreshAll} onToast={onToast} />
         )}
-        {activeTab === 'cmp-products' && (
+        {canAccessPart1 && activeTab === 'cmp-products' && (
           <ProductsManager
             products={cmpProducts}
             categories={cmpCategories}
@@ -423,9 +575,70 @@ export function AdminDashboard({
             onToast={onToast}
           />
         )}
-        {activeTab === 'cmp-import' && (
-          <CsvImportManager categories={cmpCategories} jobs={cmpJobs} onRefresh={refreshAll} onToast={onToast} />
+        {canAccessPart1 && activeTab === 'cmp-import' && (
+          <CsvImportManager
+            categories={cmpCategories}
+            jobs={cmpJobs}
+            onRefresh={refreshAll}
+            onToast={onToast}
+          />
         )}
+        {canAccessPart1 && activeTab === 'cmp-redirects' && (
+          <RedirectsManager
+            redirects={cmpRedirects}
+            moduleLabel="Price Comparison"
+            onRefresh={refreshAll}
+            onToast={onToast}
+          />
+        )}
+
+        {/* Part 2: Dealyx / Coupons Views */}
+        {canAccessPart2 && activeTab === 'cpn-overview' && cpnDash && (
+          <GutscheineOverview data={cpnDash} onNavigate={(t) => selectTab(t as AdminTab)} />
+        )}
+        {canAccessPart2 && activeTab === 'cpn-banners' && (
+          <GutscheineBannersManager
+            banners={cpnBanners}
+            brands={cpnBrands}
+            onRefresh={refreshAll}
+            onToast={onToast}
+          />
+        )}
+        {canAccessPart2 && activeTab === 'cpn-brands' && (
+          <GutscheineBrandsManager brands={cpnBrands} onRefresh={refreshAll} onToast={onToast} />
+        )}
+        {canAccessPart2 && activeTab === 'cpn-categories' && (
+          <GutscheineCategoriesManager
+            categories={cpnCategories}
+            onRefresh={refreshAll}
+            onToast={onToast}
+          />
+        )}
+        {canAccessPart2 && activeTab === 'cpn-deals' && (
+          <GutscheineDealsManager
+            deals={cpnDeals}
+            brands={cpnBrands}
+            categories={cpnCategories}
+            onRefresh={refreshAll}
+            onToast={onToast}
+          />
+        )}
+        {canAccessPart2 && activeTab === 'cpn-pages' && (
+          <GutscheinePagesManager pages={cpnPages} onRefresh={refreshAll} onToast={onToast} />
+        )}
+        {canAccessPart2 && activeTab === 'cpn-import' && (
+          <GutscheineCsvImport onRefresh={refreshAll} onToast={onToast} />
+        )}
+        {canAccessPart2 && activeTab === 'cpn-redirects' && (
+          <RedirectsManager
+            redirects={cpnRedirects}
+            moduleLabel="Kortingscodes"
+            onRefresh={refreshAll}
+            onToast={onToast}
+          />
+        )}
+
+        {/* Shared Dealyx.nl Views */}
         {activeTab === 'cmp-pages' && (
           <CmsPagesManager pages={cmpPages} onRefresh={refreshAll} onToast={onToast} />
         )}
@@ -438,59 +651,23 @@ export function AdminDashboard({
             onToast={onToast}
           />
         )}
-        {activeTab === 'cmp-redirects' && (
-          <RedirectsManager
-            redirects={cmpRedirects}
-            moduleLabel="Price Comparison"
-            onRefresh={refreshAll}
-            onToast={onToast}
-          />
-        )}
 
-        {/* Part 2: Dealyx / Coupons Views */}
-        {activeTab === 'cpn-overview' && cpnDash && (
-          <GutscheineOverview data={cpnDash} onNavigate={(t) => selectTab(t as AdminTab)} />
-        )}
-        {activeTab === 'cpn-banners' && (
-          <GutscheineBannersManager
-            banners={cpnBanners}
-            brands={cpnBrands}
-            onRefresh={refreshAll}
-            onToast={onToast}
-          />
-        )}
-        {activeTab === 'cpn-brands' && (
-          <GutscheineBrandsManager brands={cpnBrands} onRefresh={refreshAll} onToast={onToast} />
-        )}
-        {activeTab === 'cpn-categories' && (
-          <GutscheineCategoriesManager categories={cpnCategories} onRefresh={refreshAll} onToast={onToast} />
-        )}
-        {activeTab === 'cpn-deals' && (
-          <GutscheineDealsManager
-            deals={cpnDeals}
-            brands={cpnBrands}
-            categories={cpnCategories}
-            onRefresh={refreshAll}
-            onToast={onToast}
-          />
-        )}
-        {activeTab === 'cpn-pages' && (
-          <GutscheinePagesManager pages={cpnPages} onRefresh={refreshAll} onToast={onToast} />
-        )}
-        {activeTab === 'cpn-import' && (
-          <GutscheineCsvImport onRefresh={refreshAll} onToast={onToast} />
-        )}
-        {activeTab === 'cpn-redirects' && (
-          <RedirectsManager
-            redirects={cpnRedirects}
-            moduleLabel="Gutscheine / Coupons"
+        {/* Super Admin Users */}
+        {isSuperAdmin && activeTab === 'users' && (
+          <UsersManager
+            users={adminUsers}
+            currentUsername={user.username}
             onRefresh={refreshAll}
             onToast={onToast}
           />
         )}
 
         {activeTab === 'settings' && (
-          <AdminSettings username={user.username} onToast={onToast} />
+          <AdminSettings
+            username={user.display_name || user.username}
+            isSuperAdmin={isSuperAdmin}
+            onToast={onToast}
+          />
         )}
       </div>
     </div>

@@ -30,6 +30,7 @@ import {
   UPLOADS_DIR,
 } from './server/store.ts';
 import type {
+  AdminRole,
   AvailabilityStatus,
   CmpProductOfferRecord,
   CmpProductRecord,
@@ -37,6 +38,8 @@ import type {
   RedirectModule,
 } from './server/types.ts';
 import {
+  adminUserCreateSchema,
+  adminUserUpdateSchema,
   bootstrapSchema,
   changePasswordSchema,
   cmpBlogPostSchema,
@@ -109,6 +112,24 @@ function buildSitemapXml(entries: { loc: string; lastmod?: string; priority?: st
     })
     .join('\n  ');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  ${body}\n</urlset>\n`;
+}
+
+function buildSitemapIndexXml(entries: { loc: string; lastmod?: string }[]): string {
+  const body = entries
+    .map((entry) => {
+      const lastmod = entry.lastmod ? `<lastmod>${xmlEscape(entry.lastmod.slice(0, 10))}</lastmod>` : '';
+      return `<sitemap><loc>${xmlEscape(entry.loc)}</loc>${lastmod}</sitemap>`;
+    })
+    .join('\n  ');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  ${body}\n</sitemapindex>\n`;
+}
+
+function latestIso(dates: (string | null | undefined)[]): string {
+  let max = '';
+  for (const d of dates) {
+    if (d && d > max) max = d;
+  }
+  return max || new Date().toISOString();
 }
 
 function detectAwinMapping(headers: string[]): Record<string, string> {
@@ -259,6 +280,11 @@ function enrichCouponDeals(db: ReturnType<typeof loadDb>) {
     });
 }
 
+function normalizeRole(role: string | undefined): AdminRole {
+  if (role === 'part1_admin' || role === 'part2_admin' || role === 'super_admin') return role;
+  return 'super_admin';
+}
+
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const session = getSessionFromRequest(req);
   if (!session) {
@@ -270,9 +296,30 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
     res.status(403).json({ error: 'Ongeldige CSRF-validatie.' });
     return;
   }
-  (req as Request & { adminSession?: typeof session }).adminSession = session;
+  (req as Request & { adminSession?: typeof session }).adminSession = {
+    ...session,
+    role: normalizeRole(session.role),
+  };
   next();
 }
+
+function requireRole(...allowedRoles: AdminRole[]) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    requireAdmin(req, res, () => {
+      const session = (req as Request & { adminSession?: { role: string } }).adminSession;
+      const role = normalizeRole(session?.role);
+      if (!allowedRoles.includes(role)) {
+        res.status(403).json({ error: 'Je hebt geen toegang tot dit onderdeel.' });
+        return;
+      }
+      next();
+    });
+  };
+}
+
+const requireSuperAdmin = requireRole('super_admin');
+const requirePart1 = requireRole('super_admin', 'part1_admin');
+const requirePart2 = requireRole('super_admin', 'part2_admin');
 
 function getClientIp(req: Request): string {
   const fwd = req.headers['x-forwarded-for'];
@@ -287,11 +334,7 @@ function formatZodError(err: { issues: { path: PropertyKey[]; message: string }[
 function getCategoryPath(db: ReturnType<typeof loadDb>, catId: string): string {
   const cat = db.cmp_categories.find((c) => c.id === catId);
   if (!cat) return '/';
-  if (cat.parent_id) {
-    const parent = db.cmp_categories.find((c) => c.id === cat.parent_id);
-    if (parent) return `/category/${parent.slug}/${cat.slug}`;
-  }
-  return `/category/${cat.slug}`;
+  return `/categorie/${cat.slug}`;
 }
 
 async function startServer() {
@@ -378,92 +421,229 @@ async function startServer() {
   // ==========================================
   // SEPARATE XML SITEMAPS (ZERO CROSS-LINKS)
   // ==========================================
-  app.get('/sitemap-comparison.xml', (req, res) => {
+  // DYNAMIC MODULAR XML SITEMAP INDEX (/sitemap.xml)
+  // Auto-updates whenever any category, subcategory, product,
+  // blog post, page, shop, or coupon category is created/updated.
+  // ==========================================
+  const sendXml = (res: Response, xml: string) => {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(xml);
+  };
+
+  app.get('/robots.txt', (req, res) => {
+    const base = getBaseOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send(
+      [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /api/',
+        'Disallow: /go/',
+        'Disallow: /kortingscode/go/',
+        '',
+        `Sitemap: ${base}/sitemap.xml`,
+        '',
+      ].join('\n'),
+    );
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
     const db = loadDb();
     const base = getBaseOrigin(req);
-    const urls: { loc: string; lastmod?: string; priority?: string }[] = [
-      { loc: `${base}/`, priority: '1.0' },
-      { loc: `${base}/blog`, priority: '0.7' },
-    ];
-    for (const cat of db.cmp_categories.filter((c) => c.is_active)) {
-      urls.push({ loc: `${base}${getCategoryPath(db, cat.id)}`, priority: '0.8' });
-    }
-    for (const prod of db.cmp_products.filter((p) => p.status === 'published')) {
-      urls.push({
-        loc: `${base}/product/${prod.slug}`,
+    const parentCats = db.cmp_categories.filter((c) => !c.parent_id && c.is_active && c.robots_index !== false);
+    const subCats = db.cmp_categories.filter((c) => Boolean(c.parent_id) && c.is_active && c.robots_index !== false);
+    const products = db.cmp_products.filter((p) => p.status === 'published');
+    const blogs = db.cmp_blog_posts.filter((b) => b.status === 'published');
+    const sharedPages = db.cmp_cms_pages.filter((p) => p.is_published);
+    const cpnBrands = db.cpn_brands.filter((b) => b.is_active);
+    const cpnCats = db.cpn_categories.filter((c) => c.is_active);
+    const cpnDeals = db.cpn_deals.filter((d) => d.is_active);
+    const cpnPages = db.cpn_pages.filter((p) => p.is_published);
+
+    sendXml(
+      res,
+      buildSitemapIndexXml([
+        { loc: `${base}/sitemap-paginas.xml`, lastmod: latestIso(sharedPages.map((p) => p.updated_at)) },
+        { loc: `${base}/sitemap-hoofdcategorieen.xml`, lastmod: latestIso(parentCats.map((c) => c.created_at)) },
+        { loc: `${base}/sitemap-subcategorieen.xml`, lastmod: latestIso(subCats.map((c) => c.created_at)) },
+        { loc: `${base}/sitemap-producten.xml`, lastmod: latestIso(products.map((p) => p.updated_at)) },
+        { loc: `${base}/sitemap-blog.xml`, lastmod: latestIso(blogs.map((b) => b.updated_at)) },
+        { loc: `${base}/sitemap-kortingscode-paginas.xml`, lastmod: latestIso([...cpnPages.map((p) => p.updated_at), ...cpnDeals.map((d) => d.updated_at)]) },
+        { loc: `${base}/sitemap-kortingscode-winkels.xml`, lastmod: latestIso([...cpnBrands.map((b) => b.updated_at), ...cpnDeals.map((d) => d.updated_at)]) },
+        { loc: `${base}/sitemap-kortingscode-categorieen.xml`, lastmod: latestIso([...cpnCats.map((c) => c.created_at), ...cpnDeals.map((d) => d.updated_at)]) },
+      ]),
+    );
+  });
+
+  // 1. Deel 1 — Hoofdcategorieën
+  app.get('/sitemap-hoofdcategorieen.xml', (req, res) => {
+    const db = loadDb();
+    const base = getBaseOrigin(req);
+    const urls = db.cmp_categories
+      .filter((c) => !c.parent_id && c.is_active && c.robots_index !== false)
+      .map((cat) => ({
+        loc: `${base}/categorie/${cat.slug}`,
+        lastmod: cat.created_at,
+        priority: '0.9',
+      }));
+    sendXml(res, buildSitemapXml(urls));
+  });
+
+  // 2. Deel 1 — Subcategorieën (flat /categorie/{slug})
+  app.get('/sitemap-subcategorieen.xml', (req, res) => {
+    const db = loadDb();
+    const base = getBaseOrigin(req);
+    const urls = db.cmp_categories
+      .filter((c) => Boolean(c.parent_id) && c.is_active && c.robots_index !== false)
+      .map((cat) => ({
+        loc: `${base}/categorie/${cat.slug}`,
+        lastmod: cat.created_at,
+        priority: '0.8',
+      }));
+    sendXml(res, buildSitemapXml(urls));
+  });
+
+  // 3. Deel 1 — Producten (/producten/{slug})
+  app.get('/sitemap-producten.xml', (req, res) => {
+    const db = loadDb();
+    const base = getBaseOrigin(req);
+    const urls = db.cmp_products
+      .filter((p) => p.status === 'published')
+      .map((prod) => ({
+        loc: `${base}/producten/${prod.slug}`,
         lastmod: prod.updated_at,
         priority: '0.9',
-      });
-    }
-    for (const post of db.cmp_blog_posts.filter((b) => b.status === 'published')) {
-      urls.push({
+      }));
+    sendXml(res, buildSitemapXml(urls));
+  });
+
+  // 4. Gedeeld — Blog & Bespaartips (/blog/{slug})
+  app.get('/sitemap-blog.xml', (req, res) => {
+    const db = loadDb();
+    const base = getBaseOrigin(req);
+    const blogs = db.cmp_blog_posts.filter((b) => b.status === 'published');
+    const urls = [
+      { loc: `${base}/blog`, lastmod: latestIso(blogs.map((b) => b.updated_at)), priority: '0.7' },
+      ...blogs.map((post) => ({
         loc: `${base}/blog/${post.slug}`,
         lastmod: post.updated_at,
         priority: '0.7',
-      });
-    }
-    for (const page of db.cmp_cms_pages.filter((p) => p.is_published)) {
-      urls.push({
+      })),
+    ];
+    sendXml(res, buildSitemapXml(urls));
+  });
+
+  // 5. Gedeeld — Home, Over ons, Contact & Juridische pagina's
+  app.get('/sitemap-paginas.xml', (req, res) => {
+    const db = loadDb();
+    const base = getBaseOrigin(req);
+    const sharedPages = db.cmp_cms_pages.filter((p) => p.is_published);
+    const urls = [
+      { loc: `${base}/`, lastmod: latestIso(db.cmp_products.map((p) => p.updated_at)), priority: '1.0' },
+      ...sharedPages.map((page) => ({
         loc: `${base}/${page.slug}`,
         lastmod: page.updated_at,
         priority: '0.5',
-      });
-    }
-    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.send(buildSitemapXml(urls));
+      })),
+    ];
+    sendXml(res, buildSitemapXml(urls));
   });
 
-  const sendCouponsSitemap = (req: Request, res: Response) => {
+  // 6. Deel 2 — Kortingscode Hub-pagina's
+  app.get('/sitemap-kortingscode-paginas.xml', (req, res) => {
     const db = loadDb();
     const base = getBaseOrigin(req);
+    const lastmod = latestIso([...db.cpn_deals.map((d) => d.updated_at), ...db.cpn_pages.map((p) => p.updated_at)]);
+    const hubSlugs = new Set(['bedrijven', 'merken', 'speciale-aanbiedingen', 'categorieen', 'deals', 'aanbiedingen', 'bespaartips']);
     const urls: { loc: string; lastmod?: string; priority?: string }[] = [
-      { loc: `${base}/kortingscode`, priority: '1.0' },
-      { loc: `${base}/kortingscode/deals`, priority: '0.9' },
-      { loc: `${base}/kortingscode/bedrijven`, priority: '0.9' },
-      { loc: `${base}/kortingscode/speciale-aanbiedingen`, priority: '0.9' },
-      { loc: `${base}/kortingscode/categorieen`, priority: '0.9' },
-      { loc: `${base}/kortingscode/bespaartips`, priority: '0.8' },
+      { loc: `${base}/kortingscode`, lastmod, priority: '1.0' },
+      { loc: `${base}/kortingscode/aanbiedingen`, lastmod, priority: '0.9' },
+      { loc: `${base}/kortingscode/bedrijven`, lastmod, priority: '0.9' },
+      { loc: `${base}/kortingscode/speciale-aanbiedingen`, lastmod, priority: '0.9' },
+      { loc: `${base}/kortingscode/categorieen`, lastmod, priority: '0.9' },
+      ...db.cpn_pages
+        .filter((p) => p.is_published && !hubSlugs.has(p.slug))
+        .map((page) => ({
+          loc: `${base}/kortingscode/${page.slug}`,
+          lastmod: page.updated_at,
+          priority: '0.6',
+        })),
     ];
-    const hubSlugs = new Set([
-      'bedrijven',
-      'merken',
-      'speciale-aanbiedingen',
-      'categorieen',
-      'deals',
-      'bespaartips',
-    ]);
-    for (const brand of db.cpn_brands.filter((b) => b.is_active)) {
-      urls.push({
-        loc: `${base}/kortingscode/${brand.slug}`,
-        lastmod: brand.updated_at,
-        priority: '0.9',
+    sendXml(res, buildSitemapXml(urls));
+  });
+
+  // 7. Deel 2 — Kortingscode Winkels / Bedrijven
+  app.get('/sitemap-kortingscode-winkels.xml', (req, res) => {
+    const db = loadDb();
+    const base = getBaseOrigin(req);
+    const urls = db.cpn_brands
+      .filter((b) => b.is_active)
+      .map((brand) => {
+        const latestDeal = latestIso(
+          db.cpn_deals
+            .filter((d) => d.is_active && d.brand_id === brand.id)
+            .map((d) => d.updated_at),
+        );
+        return {
+          loc: `${base}/kortingscode/${brand.slug}`,
+          lastmod: brand.updated_at > latestDeal ? brand.updated_at : latestDeal,
+          priority: '0.9',
+        };
       });
-    }
-    for (const cat of db.cpn_categories.filter((c) => c.is_active)) {
-      urls.push({
-        loc: `${base}/kortingscode/${cat.slug}`,
-        priority: '0.8',
+    sendXml(res, buildSitemapXml(urls));
+  });
+
+  // 8. Deel 2 — Kortingscode Categorieën
+  app.get('/sitemap-kortingscode-categorieen.xml', (req, res) => {
+    const db = loadDb();
+    const base = getBaseOrigin(req);
+    const urls = db.cpn_categories
+      .filter((c) => c.is_active)
+      .map((cat) => {
+        const latestDeal = latestIso(
+          db.cpn_deals
+            .filter((d) => d.is_active && d.category_ids.includes(cat.id))
+            .map((d) => d.updated_at),
+        );
+        return {
+          loc: `${base}/kortingscode/${cat.slug}`,
+          lastmod: latestDeal || cat.created_at,
+          priority: '0.8',
+        };
       });
-    }
-    for (const post of db.cpn_blog_posts.filter((p) => p.is_published)) {
-      urls.push({
-        loc: `${base}/kortingscode/bespaartips/${post.slug}`,
-        lastmod: post.published_at,
-        priority: '0.7',
-      });
-    }
-    for (const page of db.cpn_pages.filter((p) => p.is_published && !hubSlugs.has(p.slug))) {
-      urls.push({
-        loc: `${base}/kortingscode/${page.slug}`,
-        lastmod: page.updated_at,
-        priority: '0.5',
-      });
-    }
-    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.send(buildSitemapXml(urls));
+    sendXml(res, buildSitemapXml(urls));
+  });
+
+  // Backward-compatible module sitemap indexes
+  app.get('/sitemap-comparison.xml', (req, res) => {
+    const base = getBaseOrigin(req);
+    sendXml(
+      res,
+      buildSitemapIndexXml([
+        { loc: `${base}/sitemap-paginas.xml` },
+        { loc: `${base}/sitemap-hoofdcategorieen.xml` },
+        { loc: `${base}/sitemap-subcategorieen.xml` },
+        { loc: `${base}/sitemap-producten.xml` },
+        { loc: `${base}/sitemap-blog.xml` },
+      ]),
+    );
+  });
+
+  const sendCouponsSitemapIndex = (req: Request, res: Response) => {
+    const base = getBaseOrigin(req);
+    sendXml(
+      res,
+      buildSitemapIndexXml([
+        { loc: `${base}/sitemap-kortingscode-paginas.xml` },
+        { loc: `${base}/sitemap-kortingscode-winkels.xml` },
+        { loc: `${base}/sitemap-kortingscode-categorieen.xml` },
+      ]),
+    );
   };
-  app.get('/kortingscode/sitemap.xml', sendCouponsSitemap);
-  app.get('/gutscheine/sitemap.xml', sendCouponsSitemap);
+  app.get('/kortingscode/sitemap.xml', sendCouponsSitemapIndex);
+  app.get('/gutscheine/sitemap.xml', sendCouponsSitemapIndex);
 
   // ==========================================
   // SEPARATE PUBLIC READ APIs
@@ -501,7 +681,7 @@ async function startServer() {
           .filter(Boolean);
         return {
           ...post,
-          category_label: category?.name_nl ?? 'Huis & Tuin',
+          category_label: post.category_label?.trim() || category?.name_nl || 'Bespaartips',
           category_slug: category?.slug ?? null,
           products: linkedProducts,
         };
@@ -541,17 +721,48 @@ async function startServer() {
       }));
 
     const activeDeals = enrichCouponDeals(db).filter((d) => d.is_active);
-    const publishedPages = db.cpn_pages.filter((p) => p.is_published);
+    const hubPages = db.cpn_pages.filter((p) => p.is_published);
+    const sharedPagesMapped = db.cmp_cms_pages
+      .filter((p) => p.is_published && !hubPages.some((h) => h.slug === p.slug))
+      .map((p) => ({
+        id: p.id,
+        title: p.title_nl,
+        slug: p.slug,
+        content_mdx_or_html: p.content_mdx_or_html,
+        meta_title: p.meta_title,
+        meta_description: p.meta_description,
+        is_published: p.is_published,
+        updated_at: p.updated_at,
+        is_shared: true,
+      }));
     const sponsoredOffers = db.cpn_sponsored_offers.filter((o) => o.is_active);
-    const blogPosts = [...db.cpn_blog_posts]
-      .filter((p) => p.is_published)
+    // Unified blogs from single cmp_blog_posts source (zero duplicate blog storage!)
+    const blogPosts = [...db.cmp_blog_posts]
+      .filter((p) => p.status === 'published')
+      .map((p) => ({
+        id: p.id,
+        title: p.title_nl,
+        slug: p.slug,
+        category_label:
+          p.category_label ||
+          db.cmp_categories.find((c) => c.id === p.category_id)?.name_nl?.toUpperCase() ||
+          'BESPAARTIPS',
+        excerpt: p.excerpt_nl,
+        content_mdx_or_html: p.content_mdx_or_html,
+        cover_image_url: p.cover_image_url || '/src/assets/images/hero_dutch_garden_1798561859604.jpg',
+        published_at: (p.published_at || p.updated_at).slice(0, 10),
+        meta_title: p.meta_title,
+        meta_description: p.meta_description,
+        canonical_url: p.canonical_url || `https://dealyx.nl/blog/${p.slug}`,
+        is_published: true,
+      }))
       .sort((a, b) => b.published_at.localeCompare(a.published_at));
 
     res.json({
       brands: activeBrands,
       categories: activeCategories,
       deals: activeDeals,
-      pages: publishedPages,
+      pages: [...hubPages, ...sharedPagesMapped],
       sponsored_offers: sponsoredOffers,
       blog_posts: blogPosts,
     });
@@ -623,7 +834,7 @@ async function startServer() {
     res.json({
       authenticated: true,
       needsSetup: false,
-      user: { username: session.username, role: session.role },
+      user: { username: session.username, role: normalizeRole(session.role) },
     });
   });
 
@@ -703,12 +914,13 @@ async function startServer() {
     }
 
     resetLoginRateLimit(ip);
-    const token = signSessionToken({ sub: admin.id, username: admin.username, role: admin.role });
+    const normalizedRole = normalizeRole(admin.role);
+    const token = signSessionToken({ sub: admin.id, username: admin.username, role: normalizedRole });
     setSessionCookie(req, res, token);
     res.json({
       authenticated: true,
       token,
-      user: { username: admin.username, role: admin.role },
+      user: { username: admin.username, display_name: admin.display_name || admin.username, role: normalizedRole },
     });
   });
 
@@ -767,18 +979,166 @@ async function startServer() {
     res.status(201).json({ url: `/uploads/${safeName}`, filename: safeName });
   });
 
+  // Admin Users & Roles Management (super_admin ONLY)
+  app.get('/api/admin/users', requireSuperAdmin, (_req, res) => {
+    const db = loadDb();
+    const safeUsers = db.admin_users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      display_name: u.display_name || u.username,
+      role: normalizeRole(u.role),
+      created_at: u.created_at,
+      updated_at: u.updated_at,
+    }));
+    res.json({ users: safeUsers });
+  });
+
+  app.post('/api/admin/users', requireSuperAdmin, (req, res) => {
+    const parsed = adminUserCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const lower = parsed.data.username.toLowerCase();
+    if (db.admin_users.some((u) => u.username.toLowerCase() === lower)) {
+      res.status(409).json({ error: `Gebruikersnaam "${parsed.data.username}" bestaat al.` });
+      return;
+    }
+    const now = new Date().toISOString();
+    const created = {
+      id: newId('usr'),
+      username: parsed.data.username,
+      display_name: parsed.data.display_name || parsed.data.username,
+      password_hash: hashPassword(parsed.data.password),
+      role: parsed.data.role,
+      created_at: now,
+      updated_at: now,
+    };
+    db.admin_users.push(created);
+    saveDb(db);
+    res.status(201).json({
+      user: {
+        id: created.id,
+        username: created.username,
+        display_name: created.display_name,
+        role: created.role,
+        created_at: created.created_at,
+        updated_at: created.updated_at,
+      },
+    });
+  });
+
+  app.put('/api/admin/users/:id', requireSuperAdmin, (req, res) => {
+    const parsed = adminUserUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const db = loadDb();
+    const target = db.admin_users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Gebruiker niet gevonden.' });
+      return;
+    }
+    const session = (req as Request & { adminSession: { sub: string; username: string } }).adminSession;
+    const isSelf = target.id === session.sub || target.username === session.username;
+    if (isSelf && parsed.data.role !== 'super_admin') {
+      res.status(400).json({ error: 'Je kunt je eigen volledige adminrol niet verlagen.' });
+      return;
+    }
+    if (normalizeRole(target.role) === 'super_admin' && parsed.data.role !== 'super_admin') {
+      const superCount = db.admin_users.filter((u) => normalizeRole(u.role) === 'super_admin').length;
+      if (superCount <= 1) {
+        res.status(400).json({ error: 'Er moet minimaal één volledige admin blijven bestaan.' });
+        return;
+      }
+    }
+    if (typeof parsed.data.display_name === 'string') {
+      target.display_name = parsed.data.display_name.trim() || target.username;
+    }
+    target.role = parsed.data.role;
+    if (parsed.data.password && parsed.data.password.length >= 8) {
+      target.password_hash = hashPassword(parsed.data.password);
+    }
+    target.updated_at = new Date().toISOString();
+    saveDb(db);
+    res.json({
+      user: {
+        id: target.id,
+        username: target.username,
+        display_name: target.display_name || target.username,
+        role: normalizeRole(target.role),
+        created_at: target.created_at,
+        updated_at: target.updated_at,
+      },
+    });
+  });
+
+  app.delete('/api/admin/users/:id', requireSuperAdmin, (req, res) => {
+    const db = loadDb();
+    const target = db.admin_users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Gebruiker niet gevonden.' });
+      return;
+    }
+    const session = (req as Request & { adminSession: { sub: string; username: string } }).adminSession;
+    if (target.id === session.sub || target.username === session.username) {
+      res.status(400).json({ error: 'Je kunt je eigen account niet verwijderen.' });
+      return;
+    }
+    if (normalizeRole(target.role) === 'super_admin') {
+      const superCount = db.admin_users.filter((u) => normalizeRole(u.role) === 'super_admin').length;
+      if (superCount <= 1) {
+        res.status(400).json({ error: 'De laatste volledige admin kan niet worden verwijderd.' });
+        return;
+      }
+    }
+    db.admin_users = db.admin_users.filter((u) => u.id !== target.id);
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
   // Shared Redirects (scoped by module: 'comparison' | 'coupons')
   app.get('/api/admin/redirects', requireAdmin, (req, res) => {
     const db = loadDb();
+    const session = (req as Request & { adminSession: { role: string } }).adminSession;
+    const role = normalizeRole(session.role);
     const mod = req.query.module as RedirectModule | undefined;
+    if (mod === 'comparison' && role === 'part2_admin') {
+      res.status(403).json({ error: 'Geen toegang tot Deel 1 redirects.' });
+      return;
+    }
+    if (mod === 'coupons' && role === 'part1_admin') {
+      res.status(403).json({ error: 'Geen toegang tot Deel 2 redirects.' });
+      return;
+    }
     const filtered = mod === 'comparison' || mod === 'coupons'
       ? db.slug_redirects.filter((r) => r.module === mod)
-      : db.slug_redirects;
+      : role === 'part1_admin'
+        ? db.slug_redirects.filter((r) => r.module === 'comparison')
+        : role === 'part2_admin'
+          ? db.slug_redirects.filter((r) => r.module === 'coupons')
+          : db.slug_redirects;
     res.json({ redirects: filtered });
   });
 
   app.delete('/api/admin/redirects/:id', requireAdmin, (req, res) => {
     const db = loadDb();
+    const session = (req as Request & { adminSession: { role: string } }).adminSession;
+    const role = normalizeRole(session.role);
+    const redir = db.slug_redirects.find((r) => r.id === req.params.id);
+    if (!redir) {
+      res.status(404).json({ error: 'Redirect niet gevonden.' });
+      return;
+    }
+    if (
+      (redir.module === 'comparison' && role === 'part2_admin') ||
+      (redir.module === 'coupons' && role === 'part1_admin')
+    ) {
+      res.status(403).json({ error: 'Geen toegang tot deze redirect.' });
+      return;
+    }
     db.slug_redirects = db.slug_redirects.filter((r) => r.id !== req.params.id);
     saveDb(db);
     res.json({ ok: true });
@@ -787,7 +1147,7 @@ async function startServer() {
   // ==========================================
   // ADMIN WORKSPACE 1: PRICE COMPARISON (cmp_*)
   // ==========================================
-  app.get('/api/admin/comparison/dashboard', requireAdmin, (_req, res) => {
+  app.get('/api/admin/comparison/dashboard', requirePart1, (_req, res) => {
     const db = loadDb();
     const enriched = enrichComparisonProducts(db);
     const topDrops = [...enriched].sort((a, b) => b.drop_percent - a.drop_percent).slice(0, 5);
@@ -809,8 +1169,8 @@ async function startServer() {
     });
   });
 
-  // cmp_categories
-  app.get('/api/admin/comparison/categories', requireAdmin, (_req, res) => {
+  // cmp_categories (Part 1 + full SEO fields)
+  app.get('/api/admin/comparison/categories', requirePart1, (_req, res) => {
     const db = loadDb();
     const categories = [...db.cmp_categories]
       .sort((a, b) => a.sort_order - b.sort_order)
@@ -826,6 +1186,10 @@ async function startServer() {
         ).length;
         return {
           ...cat,
+          bottom_content_nl: cat.bottom_content_nl ?? '',
+          faqs: Array.isArray(cat.faqs) ? cat.faqs : [],
+          canonical_url: cat.canonical_url ?? '',
+          robots_index: cat.robots_index !== false,
           product_count,
           subcategory_count: childIds.length,
         };
@@ -833,7 +1197,7 @@ async function startServer() {
     res.json({ categories });
   });
 
-  app.post('/api/admin/comparison/categories', requireAdmin, (req, res) => {
+  app.post('/api/admin/comparison/categories', requirePart1, (req, res) => {
     const parsed = cmpCategorySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -847,9 +1211,13 @@ async function startServer() {
       slug,
       parent_id: parsed.data.parent_id || null,
       description_nl: parsed.data.description_nl,
+      bottom_content_nl: parsed.data.bottom_content_nl,
+      faqs: parsed.data.faqs,
       icon_name: parsed.data.icon_name,
       meta_title: parsed.data.meta_title,
       meta_description: parsed.data.meta_description,
+      canonical_url: parsed.data.canonical_url,
+      robots_index: parsed.data.robots_index,
       sort_order: parsed.data.sort_order,
       is_active: parsed.data.is_active,
       created_at: new Date().toISOString(),
@@ -859,7 +1227,7 @@ async function startServer() {
     res.status(201).json({ category: created });
   });
 
-  app.put('/api/admin/comparison/categories/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/comparison/categories/:id', requirePart1, (req, res) => {
     const parsed = cmpCategorySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -882,9 +1250,13 @@ async function startServer() {
     cat.slug = nextSlug;
     cat.parent_id = parsed.data.parent_id === cat.id ? null : parsed.data.parent_id || null;
     cat.description_nl = parsed.data.description_nl;
+    cat.bottom_content_nl = parsed.data.bottom_content_nl;
+    cat.faqs = parsed.data.faqs;
     cat.icon_name = parsed.data.icon_name;
     cat.meta_title = parsed.data.meta_title;
     cat.meta_description = parsed.data.meta_description;
+    cat.canonical_url = parsed.data.canonical_url;
+    cat.robots_index = parsed.data.robots_index;
     cat.sort_order = parsed.data.sort_order;
     cat.is_active = parsed.data.is_active;
     const newPath = getCategoryPath(db, cat.id);
@@ -895,7 +1267,7 @@ async function startServer() {
     res.json({ category: cat, redirectedFrom: oldPath !== newPath ? oldPath : null });
   });
 
-  app.delete('/api/admin/comparison/categories/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/comparison/categories/:id', requirePart1, (req, res) => {
     const db = loadDb();
     const id = req.params.id;
     if (db.cmp_products.some((p) => p.primary_category_id === id)) {
@@ -911,12 +1283,12 @@ async function startServer() {
   });
 
   // cmp_merchants
-  app.get('/api/admin/comparison/merchants', requireAdmin, (_req, res) => {
+  app.get('/api/admin/comparison/merchants', requirePart1, (_req, res) => {
     const db = loadDb();
     res.json({ merchants: db.cmp_merchants });
   });
 
-  app.post('/api/admin/comparison/merchants', requireAdmin, (req, res) => {
+  app.post('/api/admin/comparison/merchants', requirePart1, (req, res) => {
     const parsed = cmpMerchantSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -941,12 +1313,12 @@ async function startServer() {
   });
 
   // cmp_products
-  app.get('/api/admin/comparison/products', requireAdmin, (_req, res) => {
+  app.get('/api/admin/comparison/products', requirePart1, (_req, res) => {
     const db = loadDb();
     res.json({ products: enrichComparisonProducts(db) });
   });
 
-  app.post('/api/admin/comparison/products', requireAdmin, (req, res) => {
+  app.post('/api/admin/comparison/products', requirePart1, (req, res) => {
     const parsed = cmpProductSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1009,7 +1381,7 @@ async function startServer() {
     res.status(201).json({ product: enrichComparisonProducts(db).find((p) => p.id === productId) });
   });
 
-  app.put('/api/admin/comparison/products/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/comparison/products/:id', requirePart1, (req, res) => {
     const parsed = cmpProductSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1050,7 +1422,7 @@ async function startServer() {
     product.updated_at = now;
 
     if (oldSlug !== product.slug) {
-      recordPathRedirect(db, 'comparison', `/product/${oldSlug}`, `/product/${product.slug}`);
+      recordPathRedirect(db, 'comparison', `/producten/${oldSlug}`, `/producten/${product.slug}`);
     }
 
     if (parsed.data.offers) {
@@ -1088,11 +1460,11 @@ async function startServer() {
     saveDb(db);
     res.json({
       product: enrichComparisonProducts(db).find((p) => p.id === product.id),
-      redirectedFrom: oldSlug !== product.slug ? `/product/${oldSlug}` : null,
+      redirectedFrom: oldSlug !== product.slug ? `/producten/${oldSlug}` : null,
     });
   });
 
-  app.delete('/api/admin/comparison/products/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/comparison/products/:id', requirePart1, (req, res) => {
     const db = loadDb();
     const id = req.params.id;
     db.cmp_products = db.cmp_products.filter((p) => p.id !== id);
@@ -1125,6 +1497,7 @@ async function startServer() {
       content_mdx_or_html: parsed.data.content_mdx_or_html,
       meta_title: parsed.data.meta_title,
       meta_description: parsed.data.meta_description,
+      canonical_url: parsed.data.canonical_url,
       is_published: parsed.data.is_published,
       updated_at: new Date().toISOString(),
     };
@@ -1157,6 +1530,7 @@ async function startServer() {
     page.content_mdx_or_html = parsed.data.content_mdx_or_html;
     page.meta_title = parsed.data.meta_title;
     page.meta_description = parsed.data.meta_description;
+    page.canonical_url = parsed.data.canonical_url;
     page.is_published = parsed.data.is_published;
     page.updated_at = new Date().toISOString();
     if (oldSlug !== page.slug) {
@@ -1195,9 +1569,11 @@ async function startServer() {
       content_mdx_or_html: parsed.data.content_mdx_or_html,
       cover_image_url: parsed.data.cover_image_url ?? null,
       category_id: parsed.data.category_id || null,
+      category_label: parsed.data.category_label || '',
       product_ids: parsed.data.product_ids,
       meta_title: parsed.data.meta_title,
       meta_description: parsed.data.meta_description,
+      canonical_url: parsed.data.canonical_url,
       status: parsed.data.status,
       published_at: parsed.data.status === 'published' ? now : null,
       updated_at: now,
@@ -1233,9 +1609,11 @@ async function startServer() {
     post.content_mdx_or_html = parsed.data.content_mdx_or_html;
     post.cover_image_url = parsed.data.cover_image_url ?? null;
     post.category_id = parsed.data.category_id || null;
+    post.category_label = parsed.data.category_label || '';
     post.product_ids = parsed.data.product_ids;
     post.meta_title = parsed.data.meta_title;
     post.meta_description = parsed.data.meta_description;
+    post.canonical_url = parsed.data.canonical_url;
     if (parsed.data.status === 'published' && !post.published_at) post.published_at = now;
     post.status = parsed.data.status;
     post.updated_at = now;
@@ -1254,11 +1632,11 @@ async function startServer() {
   });
 
   // cmp_import_jobs (Awin / custom CSV)
-  app.get('/api/admin/comparison/import-jobs', requireAdmin, (_req, res) => {
+  app.get('/api/admin/comparison/import-jobs', requirePart1, (_req, res) => {
     res.json({ jobs: loadDb().cmp_import_jobs });
   });
 
-  app.get('/api/admin/comparison/import-jobs/:id/errors.csv', requireAdmin, (req, res) => {
+  app.get('/api/admin/comparison/import-jobs/:id/errors.csv', requirePart1, (req, res) => {
     const job = loadDb().cmp_import_jobs.find((j) => j.id === req.params.id);
     if (!job) {
       res.status(404).send('Importjob niet gevonden.');
@@ -1273,7 +1651,7 @@ async function startServer() {
     res.send(lines.join('\n'));
   });
 
-  app.post('/api/admin/comparison/csv/preview', requireAdmin, csvUpload.single('file'), (req, res) => {
+  app.post('/api/admin/comparison/csv/preview', requirePart1, csvUpload.single('file'), (req, res) => {
     const file = req.file;
     if (!file) {
       res.status(400).json({ error: 'Selecteer een .csv of .tsv bestand.' });
@@ -1298,7 +1676,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/comparison/csv/commit', requireAdmin, (req, res) => {
+  app.post('/api/admin/comparison/csv/commit', requirePart1, (req, res) => {
     const parsed = cmpCsvImportCommitSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1463,7 +1841,7 @@ async function startServer() {
   // ==========================================
   // ADMIN WORKSPACE 2: GUTSCHEINE / COUPONS (cpn_*)
   // ==========================================
-  app.get('/api/admin/gutscheine/dashboard', requireAdmin, (_req, res) => {
+  app.get('/api/admin/gutscheine/dashboard', requirePart2, (_req, res) => {
     const db = loadDb();
     const totalClicks = db.cpn_deals.reduce((sum, d) => sum + (d.click_count || 0), 0);
     const topDeals = enrichCouponDeals(db)
@@ -1486,7 +1864,7 @@ async function startServer() {
   });
 
   // cpn_brands
-  app.get('/api/admin/gutscheine/brands', requireAdmin, (_req, res) => {
+  app.get('/api/admin/gutscheine/brands', requirePart2, (_req, res) => {
     const db = loadDb();
     res.json({
       brands: db.cpn_brands.map((b) => ({
@@ -1496,7 +1874,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/gutscheine/brands', requireAdmin, (req, res) => {
+  app.post('/api/admin/gutscheine/brands', requirePart2, (req, res) => {
     const parsed = cpnBrandSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1525,7 +1903,7 @@ async function startServer() {
     res.status(201).json({ brand: created });
   });
 
-  app.put('/api/admin/gutscheine/brands/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/gutscheine/brands/:id', requirePart2, (req, res) => {
     const parsed = cpnBrandSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1562,7 +1940,7 @@ async function startServer() {
     res.json({ brand, redirectedFrom: oldSlug !== brand.slug ? `/gutscheine/brands/${oldSlug}` : null });
   });
 
-  app.delete('/api/admin/gutscheine/brands/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/gutscheine/brands/:id', requirePart2, (req, res) => {
     const db = loadDb();
     if (db.cpn_deals.some((d) => d.brand_id === req.params.id)) {
       res.status(409).json({ error: 'Merk heeft nog gekoppelde deals. Verwijder of verplaats die eerst.' });
@@ -1574,11 +1952,11 @@ async function startServer() {
   });
 
   // cpn_categories
-  app.get('/api/admin/gutscheine/categories', requireAdmin, (_req, res) => {
+  app.get('/api/admin/gutscheine/categories', requirePart2, (_req, res) => {
     res.json({ categories: [...loadDb().cpn_categories].sort((a, b) => a.sort_order - b.sort_order) });
   });
 
-  app.post('/api/admin/gutscheine/categories', requireAdmin, (req, res) => {
+  app.post('/api/admin/gutscheine/categories', requirePart2, (req, res) => {
     const parsed = cpnCategorySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1603,7 +1981,7 @@ async function startServer() {
     res.status(201).json({ category: created });
   });
 
-  app.put('/api/admin/gutscheine/categories/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/gutscheine/categories/:id', requirePart2, (req, res) => {
     const parsed = cpnCategorySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1637,7 +2015,7 @@ async function startServer() {
     res.json({ category: cat, redirectedFrom: oldSlug !== cat.slug ? `/gutscheine/category/${oldSlug}` : null });
   });
 
-  app.delete('/api/admin/gutscheine/categories/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/gutscheine/categories/:id', requirePart2, (req, res) => {
     const db = loadDb();
     const id = req.params.id;
     db.cpn_categories = db.cpn_categories.filter((c) => c.id !== id);
@@ -1652,11 +2030,11 @@ async function startServer() {
   });
 
   // cpn_deals
-  app.get('/api/admin/gutscheine/deals', requireAdmin, (_req, res) => {
+  app.get('/api/admin/gutscheine/deals', requirePart2, (_req, res) => {
     res.json({ deals: enrichCouponDeals(loadDb()) });
   });
 
-  app.post('/api/admin/gutscheine/deals', requireAdmin, (req, res) => {
+  app.post('/api/admin/gutscheine/deals', requirePart2, (req, res) => {
     const parsed = cpnDealSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1696,7 +2074,7 @@ async function startServer() {
     res.status(201).json({ deal: enrichCouponDeals(db).find((d) => d.id === created.id) });
   });
 
-  app.put('/api/admin/gutscheine/deals/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/gutscheine/deals/:id', requirePart2, (req, res) => {
     const parsed = cpnDealSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1732,7 +2110,7 @@ async function startServer() {
     res.json({ deal: enrichCouponDeals(db).find((d) => d.id === deal.id) });
   });
 
-  app.delete('/api/admin/gutscheine/deals/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/gutscheine/deals/:id', requirePart2, (req, res) => {
     const db = loadDb();
     db.cpn_deals = db.cpn_deals.filter((d) => d.id !== req.params.id);
     saveDb(db);
@@ -1740,11 +2118,11 @@ async function startServer() {
   });
 
   // cpn_pages
-  app.get('/api/admin/gutscheine/pages', requireAdmin, (_req, res) => {
+  app.get('/api/admin/gutscheine/pages', requirePart2, (_req, res) => {
     res.json({ pages: loadDb().cpn_pages });
   });
 
-  app.post('/api/admin/gutscheine/pages', requireAdmin, (req, res) => {
+  app.post('/api/admin/gutscheine/pages', requirePart2, (req, res) => {
     const parsed = cpnPageSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1767,7 +2145,7 @@ async function startServer() {
     res.status(201).json({ page: created });
   });
 
-  app.put('/api/admin/gutscheine/pages/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/gutscheine/pages/:id', requirePart2, (req, res) => {
     const parsed = cpnPageSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1800,7 +2178,7 @@ async function startServer() {
     res.json({ page, redirectedFrom: oldSlug !== page.slug ? `/kortingscode/${oldSlug}` : null });
   });
 
-  app.delete('/api/admin/gutscheine/pages/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/gutscheine/pages/:id', requirePart2, (req, res) => {
     const db = loadDb();
     db.cpn_pages = db.cpn_pages.filter((p) => p.id !== req.params.id);
     saveDb(db);
@@ -1808,11 +2186,11 @@ async function startServer() {
   });
 
   // cpn_sponsored_offers (Hero Slider Banners & Sponsored Full Banners)
-  app.get('/api/admin/gutscheine/banners', requireAdmin, (_req, res) => {
+  app.get('/api/admin/gutscheine/banners', requirePart2, (_req, res) => {
     res.json({ banners: loadDb().cpn_sponsored_offers });
   });
 
-  app.post('/api/admin/gutscheine/banners', requireAdmin, (req, res) => {
+  app.post('/api/admin/gutscheine/banners', requirePart2, (req, res) => {
     const parsed = cpnBannerSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1838,7 +2216,7 @@ async function startServer() {
     res.status(201).json({ banner: created });
   });
 
-  app.put('/api/admin/gutscheine/banners/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/gutscheine/banners/:id', requirePart2, (req, res) => {
     const parsed = cpnBannerSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1865,7 +2243,7 @@ async function startServer() {
     res.json({ banner });
   });
 
-  app.post('/api/admin/gutscheine/banners/reorder', requireAdmin, (req, res) => {
+  app.post('/api/admin/gutscheine/banners/reorder', requirePart2, (req, res) => {
     const parsed = cpnBannerReorderSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1889,7 +2267,7 @@ async function startServer() {
     res.json({ banners: db.cpn_sponsored_offers });
   });
 
-  app.delete('/api/admin/gutscheine/banners/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/gutscheine/banners/:id', requirePart2, (req, res) => {
     const db = loadDb();
     db.cpn_sponsored_offers = db.cpn_sponsored_offers.filter((b) => b.id !== req.params.id);
     saveDb(db);
@@ -1897,11 +2275,11 @@ async function startServer() {
   });
 
   // Optional Coupon CSV Import
-  app.get('/api/admin/gutscheine/import-jobs', requireAdmin, (_req, res) => {
+  app.get('/api/admin/gutscheine/import-jobs', requirePart2, (_req, res) => {
     res.json({ jobs: loadDb().cpn_import_jobs });
   });
 
-  app.post('/api/admin/gutscheine/csv/preview', requireAdmin, csvUpload.single('file'), (req, res) => {
+  app.post('/api/admin/gutscheine/csv/preview', requirePart2, csvUpload.single('file'), (req, res) => {
     const file = req.file;
     if (!file) {
       res.status(400).json({ error: 'Selecteer een .csv bestand.' });
@@ -1924,7 +2302,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/gutscheine/csv/commit', requireAdmin, (req, res) => {
+  app.post('/api/admin/gutscheine/csv/commit', requirePart2, (req, res) => {
     const parsed = cpnCsvImportCommitSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -2079,6 +2457,45 @@ async function startServer() {
       next();
       return;
     }
+    // Allow all XML sitemap endpoints and robots.txt straight through
+    if (req.path === '/robots.txt' || /^\/sitemap[a-z0-9-]*\.xml$/i.test(req.path)) {
+      next();
+      return;
+    }
+
+    // Permanent 308 SEO redirects: English URLs -> 100% Dutch flat URLs
+    const dutchParentRedirectMap: Record<string, string> = {
+      indoor: 'binnen',
+      outdoor: 'buiten',
+      'dining-kitchen': 'keuken-eten',
+    };
+    const nestedCatMatch = req.path.match(/^\/(?:category|categorie)\/[^/]+\/([a-z0-9-]+)\/?$/i);
+    if (nestedCatMatch) {
+      const targetSlug = dutchParentRedirectMap[nestedCatMatch[1].toLowerCase()] || nestedCatMatch[1];
+      res.redirect(308, `/categorie/${targetSlug}`);
+      return;
+    }
+    const englishCatMatch = req.path.match(/^\/category\/([a-z0-9-]+)\/?$/i);
+    if (englishCatMatch) {
+      const targetSlug = dutchParentRedirectMap[englishCatMatch[1].toLowerCase()] || englishCatMatch[1];
+      res.redirect(308, `/categorie/${targetSlug}`);
+      return;
+    }
+    const dutchOldParentMatch = req.path.match(/^\/categorie\/(indoor|outdoor|dining-kitchen)\/?$/i);
+    if (dutchOldParentMatch) {
+      res.redirect(308, `/categorie/${dutchParentRedirectMap[dutchOldParentMatch[1].toLowerCase()]}`);
+      return;
+    }
+    const legacyProdMatch = req.path.match(/^\/products?\/([a-z0-9-]+)\/?$/i);
+    if (legacyProdMatch) {
+      res.redirect(308, `/producten/${legacyProdMatch[1]}`);
+      return;
+    }
+    if (/^\/kortingscode\/deals\/?$/i.test(req.path) || /^\/gutscheine\/deals\/?$/i.test(req.path)) {
+      res.redirect(308, '/kortingscode/aanbiedingen');
+      return;
+    }
+
     const db = loadDb();
     const isCouponPath =
       req.path === '/kortingscode' ||
@@ -2098,7 +2515,7 @@ async function startServer() {
 
   // Protected Firebase Firestore snapshot export & restore endpoints
   // Excludes admin_users password hashes and internal click logs for security.
-  app.get('/api/admin/firebase/export', requireAdmin, (_req, res) => {
+  app.get('/api/admin/firebase/export', requireSuperAdmin, (_req, res) => {
     const db = loadDb();
     res.json({
       slug_redirects: db.slug_redirects,
@@ -2118,7 +2535,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/firebase/import', requireAdmin, (req, res) => {
+  app.post('/api/admin/firebase/import', requireSuperAdmin, (req, res) => {
     const payload = req.body as Record<string, unknown>;
     if (!payload || typeof payload !== 'object') {
       res.status(400).json({ error: 'Ongeldige Firebase snapshot.' });

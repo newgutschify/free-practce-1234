@@ -31,7 +31,7 @@ export const DEFAULT_COMPARISON_CATEGORIES: ComparisonCategory[] = [
   {
     id: 'cat-indoor',
     name_nl: 'Indoor',
-    slug: 'indoor',
+    slug: 'binnen',
     parent_id: null,
     description_nl: 'Alles voor een stijlvol interieur: meubels, binnenverlichting, decoratie, opbergen en smart home.',
     icon_name: 'Sofa',
@@ -42,7 +42,7 @@ export const DEFAULT_COMPARISON_CATEGORIES: ComparisonCategory[] = [
   {
     id: 'cat-outdoor',
     name_nl: 'Outdoor',
-    slug: 'outdoor',
+    slug: 'buiten',
     parent_id: null,
     description_nl: 'Complete tuin & buitenleven: tuinmeubelen, robotmaaiers, barbecues, gereedschap en overkappingen.',
     icon_name: 'Trees',
@@ -53,7 +53,7 @@ export const DEFAULT_COMPARISON_CATEGORIES: ComparisonCategory[] = [
   {
     id: 'cat-dining-kitchen',
     name_nl: 'Dining & Kitchen',
-    slug: 'dining-kitchen',
+    slug: 'keuken-eten',
     parent_id: null,
     description_nl: 'Alles voor eten, koken en tafelen: eettafels, keukenapparatuur, koffie, pannen en servies.',
     icon_name: 'UtensilsCrossed',
@@ -83,9 +83,9 @@ export const DEFAULT_COMPARISON_CATEGORIES: ComparisonCategory[] = [
 ];
 
 export const QUICK_FILTERS: { id: string; label: string; category?: CategoryItem['id']; scrollTo?: string }[] = [
-  { id: 'indoor', label: 'Indoor', category: 'indoor' },
-  { id: 'outdoor', label: 'Outdoor', category: 'outdoor' },
-  { id: 'dining-kitchen', label: 'Dining & Kitchen', category: 'dining-kitchen' },
+  { id: 'binnen', label: 'Indoor', category: 'binnen' },
+  { id: 'buiten', label: 'Outdoor', category: 'buiten' },
+  { id: 'keuken-eten', label: 'Dining & Kitchen', category: 'keuken-eten' },
   { id: 'tuinmeubelen', label: 'Tuinmeubelen', category: 'tuinmeubelen-loungesets' },
   { id: 'grasmaaiers', label: 'Robotmaaiers', category: 'grasmaaiers-robotmaaiers' },
   { id: 'barbecues', label: 'Barbecues', category: 'barbecues-buitenkeukens' },

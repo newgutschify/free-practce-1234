@@ -8,9 +8,14 @@ export type StoreId =
   | 'fonq'
   | 'leenbakker';
 
-export type ParentCategorySlug = 'indoor' | 'outdoor' | 'dining-kitchen';
+export type ParentCategorySlug = 'binnen' | 'buiten' | 'keuken-eten' | 'indoor' | 'outdoor' | 'dining-kitchen';
 
 export type CategoryId = 'all' | ParentCategorySlug | (string & {});
+
+export interface CategoryFaqItem {
+  question: string;
+  answer: string;
+}
 
 export interface ComparisonCategory {
   id: string;
@@ -18,9 +23,13 @@ export interface ComparisonCategory {
   slug: string;
   parent_id: string | null;
   description_nl: string;
+  bottom_content_nl?: string;
+  faqs?: CategoryFaqItem[];
   icon_name: string;
   meta_title?: string;
   meta_description?: string;
+  canonical_url?: string;
+  robots_index?: boolean;
   sort_order: number;
   is_active: boolean;
   product_count?: number;

@@ -2,6 +2,8 @@ import { FormEvent, useMemo, useState } from 'react';
 import {
   CornerDownRight,
   FolderTree,
+  Globe,
+  HelpCircle,
   Pencil,
   Plus,
   Search,
@@ -10,20 +12,31 @@ import {
 } from 'lucide-react';
 import { apiRequest, slugifyNl } from '../../lib/api';
 
+export interface CategoryFaqItem {
+  question: string;
+  answer: string;
+}
+
 export interface AdminCategory {
   id: string;
   name_nl: string;
   slug: string;
   parent_id: string | null;
   description_nl: string;
+  bottom_content_nl?: string;
+  faqs?: CategoryFaqItem[];
   icon_name: string;
   meta_title: string;
   meta_description: string;
+  canonical_url?: string;
+  robots_index?: boolean;
   sort_order: number;
   is_active: boolean;
   product_count?: number;
   subcategory_count?: number;
 }
+
+type ModalTab = 'general' | 'content' | 'seo';
 
 const ICON_OPTIONS = [
   'Sofa',
@@ -52,6 +65,7 @@ interface CategoriesManagerProps {
 export function CategoriesManager({ categories, onRefresh, onToast }: CategoriesManagerProps) {
   const [editing, setEditing] = useState<AdminCategory | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [modalTab, setModalTab] = useState<ModalTab>('general');
   const [search, setSearch] = useState('');
   const [parentFilter, setParentFilter] = useState<string>('ALL');
 
@@ -60,9 +74,13 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
   const [slugTouched, setSlugTouched] = useState(false);
   const [parentId, setParentId] = useState<string>('');
   const [descriptionNl, setDescriptionNl] = useState('');
+  const [bottomContentNl, setBottomContentNl] = useState('');
+  const [faqs, setFaqs] = useState<CategoryFaqItem[]>([]);
   const [iconName, setIconName] = useState('Folder');
   const [metaTitle, setMetaTitle] = useState('');
   const [metaDescription, setMetaDescription] = useState('');
+  const [canonicalUrl, setCanonicalUrl] = useState('');
+  const [robotsIndex, setRobotsIndex] = useState(true);
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -101,14 +119,19 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
 
   const openNew = (defaultParentId = '') => {
     setEditing(null);
+    setModalTab('general');
     setNameNl('');
     setSlug('');
     setSlugTouched(false);
     setParentId(defaultParentId);
     setDescriptionNl('');
+    setBottomContentNl('');
+    setFaqs([]);
     setIconName(defaultParentId ? 'Folder' : 'Home');
     setMetaTitle('');
     setMetaDescription('');
+    setCanonicalUrl('');
+    setRobotsIndex(true);
     const siblingCount = defaultParentId
       ? categories.filter((c) => c.parent_id === defaultParentId).length
       : roots.length;
@@ -118,20 +141,37 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
     setFormOpen(true);
   };
 
-  const openEdit = (cat: AdminCategory) => {
+  const openEdit = (cat: AdminCategory, tab: ModalTab = 'general') => {
     setEditing(cat);
+    setModalTab(tab);
     setNameNl(cat.name_nl);
     setSlug(cat.slug);
     setSlugTouched(true);
     setParentId(cat.parent_id ?? '');
     setDescriptionNl(cat.description_nl);
+    setBottomContentNl(cat.bottom_content_nl ?? '');
+    setFaqs(Array.isArray(cat.faqs) ? cat.faqs.map((f) => ({ ...f })) : []);
     setIconName(cat.icon_name || 'Folder');
     setMetaTitle(cat.meta_title);
     setMetaDescription(cat.meta_description);
+    setCanonicalUrl(cat.canonical_url ?? '');
+    setRobotsIndex(cat.robots_index !== false);
     setSortOrder(cat.sort_order);
     setIsActive(cat.is_active);
     setError(null);
     setFormOpen(true);
+  };
+
+  const addFaq = () => {
+    setFaqs((prev) => [...prev, { question: '', answer: '' }]);
+  };
+
+  const updateFaq = (index: number, field: keyof CategoryFaqItem, value: string) => {
+    setFaqs((prev) => prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)));
+  };
+
+  const removeFaq = (index: number) => {
+    setFaqs((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -139,13 +179,21 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
     setError(null);
     setSaving(true);
     try {
+      const cleanedFaqs = faqs
+        .map((f) => ({ question: f.question.trim(), answer: f.answer.trim() }))
+        .filter((f) => f.question && f.answer);
+
       const payload = {
         name_nl: nameNl.trim(),
         slug: slugifyNl(slug || nameNl),
         parent_id: parentId || null,
         description_nl: descriptionNl,
-        meta_title: metaTitle,
-        meta_description: metaDescription,
+        bottom_content_nl: bottomContentNl,
+        faqs: cleanedFaqs,
+        meta_title: metaTitle.trim(),
+        meta_description: metaDescription.trim(),
+        canonical_url: canonicalUrl.trim(),
+        robots_index: robotsIndex,
         sort_order: Number(sortOrder) || 0,
         is_active: isActive,
         icon_name: iconName || 'Folder',
@@ -158,7 +206,7 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
         onToast(
           res.redirectedFrom
             ? `Categorie bijgewerkt · 308 redirect aangemaakt van ${res.redirectedFrom}`
-            : 'Categorie bijgewerkt.',
+            : 'Categorie en SEO-instellingen opgeslagen.',
         );
       } else {
         await apiRequest('/api/admin/comparison/categories', {
@@ -186,16 +234,25 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
     }
   };
 
+  const previewPath = `/categorie/${slugifyNl(slug || nameNl || 'categorie')}`;
+  const defaultCanonical = `https://dealyx.nl${previewPath}`;
+  const serpUrl = canonicalUrl.trim() || defaultCanonical;
+  const serpTitle = metaTitle.trim() || `${nameNl || 'Categorie'} vergelijken | Dealyx.nl`;
+  const serpDesc =
+    metaDescription.trim() ||
+    descriptionNl.trim() ||
+    `Vergelijk actuele prijzen en aanbiedingen voor ${nameNl || 'deze categorie'} bij Nederlandse webshops op Dealyx.nl.`;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-[24px] font-extrabold text-[#0A3761] tracking-tight">
-            Home &amp; Garden Categorieën
+            Home &amp; Garden Categorieën &amp; SEO
           </h1>
           <p className="mt-1 text-[14px] text-slate-600">
-            Beheer de 3 hoofdcategorieën (<strong>Indoor</strong>, <strong>Outdoor</strong>,{' '}
-            <strong>Dining &amp; Kitchen</strong>) en al hun subcategorieën inclusief SEO-slugs.
+            Beheer <strong>Indoor</strong>, <strong>Outdoor</strong>, <strong>Dining &amp; Kitchen</strong>,
+            hun subcategorieën, SEO-content onderaan de pagina, FAQs, meta tags en canonical URL’s.
           </p>
         </div>
         <button
@@ -330,9 +387,15 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
                         >
                           {root.is_active ? 'Actief' : 'Verborgen'}
                         </span>
+                        {root.robots_index === false && (
+                          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            noindex
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 text-[12.5px] text-slate-500 tabular-nums">
-                        {children.length} subcategorieën · {root.product_count ?? 0} producten
+                        {children.length} subcategorieën · {root.product_count ?? 0} producten ·{' '}
+                        {root.faqs?.length ?? 0} FAQs
                       </p>
                     </div>
                   </div>
@@ -348,7 +411,15 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
                     </button>
                     <button
                       type="button"
-                      onClick={() => openEdit(root)}
+                      onClick={() => openEdit(root, 'seo')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#0A3761] hover:bg-slate-100"
+                    >
+                      <Globe className="h-3.5 w-3.5 text-[#FF6600]" />
+                      <span>SEO</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(root, 'general')}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-100"
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -379,12 +450,13 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[600px] text-left border-collapse text-[13.5px]">
+                    <table className="w-full min-w-[660px] text-left border-collapse text-[13.5px]">
                       <thead className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         <tr>
                           <th className="px-5 py-2.5">Subcategorie</th>
                           <th className="px-5 py-2.5">SEO Slug</th>
                           <th className="px-5 py-2.5">Producten</th>
+                          <th className="px-5 py-2.5">SEO / FAQs</th>
                           <th className="px-5 py-2.5">Status</th>
                           <th className="px-5 py-2.5 text-right">Acties</th>
                         </tr>
@@ -404,6 +476,23 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
                             <td className="px-5 py-3 tabular-nums font-semibold text-slate-700">
                               {sub.product_count ?? 0}
                             </td>
+                            <td className="px-5 py-3 text-[12px] text-slate-600 tabular-nums">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10.5px] font-bold ${
+                                    sub.robots_index === false
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-sky-50 text-[#0A3761]'
+                                  }`}
+                                >
+                                  {sub.robots_index === false ? 'noindex' : 'index'}
+                                </span>
+                                <span>{sub.faqs?.length ?? 0} FAQs</span>
+                                {sub.canonical_url?.trim() && (
+                                  <span className="text-[#047857] font-semibold">· canonical</span>
+                                )}
+                              </span>
+                            </td>
                             <td className="px-5 py-3">
                               <span
                                 className={`inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-bold ${
@@ -418,11 +507,20 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
                             <td className="px-5 py-3 text-right whitespace-nowrap">
                               <button
                                 type="button"
-                                onClick={() => openEdit(sub)}
+                                onClick={() => openEdit(sub, 'content')}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-100 mr-1.5"
+                                title="Content & FAQs bewerken"
+                              >
+                                <HelpCircle className="h-3.5 w-3.5 text-[#FF6600]" />
+                                <span>FAQs</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEdit(sub, 'general')}
                                 className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-100 mr-1.5"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
-                                <span>Bewerken</span>
+                                <span>Bewerk</span>
                               </button>
                               <button
                                 type="button"
@@ -445,19 +543,20 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
         )}
       </div>
 
+      {/* 3-Tab Create / Edit Modal */}
       {formOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#072746]/55 p-4"
           onClick={() => setFormOpen(false)}
         >
           <div
-            className="animate-modal-pop w-full max-w-[600px] max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="animate-modal-pop w-full max-w-[740px] max-h-[92vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <h2 className="text-[19px] font-extrabold text-[#0A3761]">
                 {editing
-                  ? 'Categorie bewerken'
+                  ? `${editing.name_nl} bewerken`
                   : parentId
                     ? 'Nieuwe subcategorie toevoegen'
                     : 'Nieuwe categorie'}
@@ -471,133 +570,320 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
               </button>
             </div>
 
+            {/* Modal Tabs */}
+            <div className="mb-5 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-[#F8FAFC] p-1">
+              {(
+                [
+                  { id: 'general', label: 'Algemeen' },
+                  { id: 'content', label: `Content & FAQs (${faqs.length})` },
+                  { id: 'seo', label: 'SEO & Canonical' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setModalTab(tab.id)}
+                  className={`flex-1 min-w-[130px] rounded-lg px-3 py-2 text-[13px] font-bold transition-colors ${
+                    modalTab === tab.id
+                      ? 'bg-[#0A3761] text-white shadow-sm'
+                      : 'text-slate-600 hover:text-[#0A3761]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
-                    Naam *
-                  </label>
-                  <input
-                    required
-                    value={nameNl}
-                    onChange={(e) => {
-                      setNameNl(e.target.value);
-                      if (!slugTouched) setSlug(slugifyNl(e.target.value));
-                    }}
-                    placeholder="bijv. Salontafels"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[14px] focus:border-[#0A3761] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
-                    SEO Slug *
-                  </label>
-                  <input
-                    required
-                    value={slug}
-                    onChange={(e) => {
-                      setSlugTouched(true);
-                      setSlug(slugifyNl(e.target.value));
-                    }}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-[13px] focus:border-[#0A3761] focus:outline-none"
-                  />
-                </div>
-              </div>
+              {modalTab === 'general' && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                        Naam *
+                      </label>
+                      <input
+                        required
+                        value={nameNl}
+                        onChange={(e) => {
+                          setNameNl(e.target.value);
+                          if (!slugTouched) setSlug(slugifyNl(e.target.value));
+                        }}
+                        placeholder="bijv. Salontafels"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[14px] focus:border-[#0A3761] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                        SEO Slug *
+                      </label>
+                      <input
+                        required
+                        value={slug}
+                        onChange={(e) => {
+                          setSlugTouched(true);
+                          setSlug(slugifyNl(e.target.value));
+                        }}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-[13px] focus:border-[#0A3761] focus:outline-none"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-1">
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
-                    Hoofdcategorie
-                  </label>
-                  <select
-                    value={parentId}
-                    onChange={(e) => setParentId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[14px] focus:border-[#0A3761] focus:outline-none"
-                  >
-                    <option value="">Geen (hoofdcategorie)</option>
-                    {roots
-                      .filter((r) => r.id !== editing?.id)
-                      .map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name_nl}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
-                    Icoon
-                  </label>
-                  <select
-                    value={iconName}
-                    onChange={(e) => setIconName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[14px] focus:border-[#0A3761] focus:outline-none"
-                  >
-                    {ICON_OPTIONS.map((ic) => (
-                      <option key={ic} value={ic}>
-                        {ic}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
-                    Volgorde
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={sortOrder}
-                    onChange={(e) => setSortOrder(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[14px] tabular-nums focus:border-[#0A3761] focus:outline-none"
-                  />
-                </div>
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                        Hoofdcategorie
+                      </label>
+                      <select
+                        value={parentId}
+                        onChange={(e) => setParentId(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[14px] focus:border-[#0A3761] focus:outline-none"
+                      >
+                        <option value="">Geen (hoofdcategorie)</option>
+                        {roots
+                          .filter((r) => r.id !== editing?.id)
+                          .map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.name_nl}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                        Icoon
+                      </label>
+                      <select
+                        value={iconName}
+                        onChange={(e) => setIconName(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[14px] focus:border-[#0A3761] focus:outline-none"
+                      >
+                        {ICON_OPTIONS.map((ic) => (
+                          <option key={ic} value={ic}>
+                            {ic}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                        Volgorde
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={sortOrder}
+                        onChange={(e) => setSortOrder(Number(e.target.value))}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[14px] tabular-nums focus:border-[#0A3761] focus:outline-none"
+                      />
+                    </div>
+                  </div>
 
-              <div>
-                <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
-                  Beschrijving
-                </label>
-                <textarea
-                  rows={2}
-                  value={descriptionNl}
-                  onChange={(e) => setDescriptionNl(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:border-[#0A3761] focus:outline-none"
-                />
-              </div>
+                  <div>
+                    <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                      Korte introductietekst (boven de producten)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={descriptionNl}
+                      onChange={(e) => setDescriptionNl(e.target.value)}
+                      placeholder="Korte samenvatting die bovenaan de categoriepagina wordt getoond..."
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:border-[#0A3761] focus:outline-none"
+                    />
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
-                    Meta titel
+                  <label className="inline-flex items-center gap-2 text-[13.5px] font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={isActive}
+                      onChange={(e) => setIsActive(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[#0A3761]"
+                    />
+                    <span>Actief en zichtbaar op de website</span>
                   </label>
-                  <input
-                    value={metaTitle}
-                    onChange={(e) => setMetaTitle(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:border-[#0A3761] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
-                    Meta beschrijving
-                  </label>
-                  <input
-                    value={metaDescription}
-                    onChange={(e) => setMetaDescription(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:border-[#0A3761] focus:outline-none"
-                  />
-                </div>
-              </div>
+                </>
+              )}
 
-              <label className="inline-flex items-center gap-2 text-[13.5px] font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={isActive}
-                  onChange={(e) => setIsActive(e.target.checked)}
-                  className="h-4 w-4 rounded accent-[#0A3761]"
-                />
-                <span>Actief en zichtbaar op de website</span>
-              </label>
+              {modalTab === 'content' && (
+                <>
+                  <div>
+                    <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                      SEO tekst onderaan de categoriepagina (Markdown: ## kopjes, - opsomming)
+                    </label>
+                    <textarea
+                      rows={7}
+                      value={bottomContentNl}
+                      onChange={(e) => setBottomContentNl(e.target.value)}
+                      placeholder={`## Waar let je op bij het kopen van ${nameNl || 'deze categorie'}?\n\nSchrijf hier uitgebreide koopgids-informatie voor betere Google-rankings.\n\n- Tip 1: Let op afmetingen en materiaal\n- Tip 2: Vergelijk verzendkosten per webshop`}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-[13px] focus:border-[#0A3761] focus:outline-none"
+                    />
+                    <p className="mt-1 text-[11.5px] text-slate-500">
+                      Wordt veilig weergegeven als kopjes, alinea’s en opsommingen onder de productenlijst.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-[14px] font-bold text-[#0A3761]">
+                          Veelgestelde vragen (FAQs)
+                        </h3>
+                        <p className="text-[12px] text-slate-500">
+                          Automatisch verrijkt met Google FAQPage structured data (JSON-LD).
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={addFaq}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0A3761] px-3 py-1.5 text-[12px] font-bold text-white hover:bg-[#11497D] shrink-0"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>FAQ toevoegen</span>
+                      </button>
+                    </div>
+
+                    {faqs.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-[13px] text-slate-500">
+                        Nog geen eigen FAQs ingesteld. Standaard Dealyx FAQs worden gebruikt totdat je er zelf toevoegt.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {faqs.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="rounded-lg border border-slate-200 bg-white p-3 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#FF6600]">
+                                Vraag {idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removeFaq(idx)}
+                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11.5px] font-semibold text-rose-600 hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>Verwijder</span>
+                              </button>
+                            </div>
+                            <input
+                              value={item.question}
+                              onChange={(e) => updateFaq(idx, 'question', e.target.value)}
+                              placeholder="Typ de vraag..."
+                              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-[13px] focus:border-[#0A3761] focus:outline-none"
+                            />
+                            <textarea
+                              rows={2}
+                              value={item.answer}
+                              onChange={(e) => updateFaq(idx, 'answer', e.target.value)}
+                              placeholder="Typ het antwoord..."
+                              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-[13px] focus:border-[#0A3761] focus:outline-none"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {modalTab === 'seo' && (
+                <>
+                  {/* Live Google SERP Preview */}
+                  <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                      Google zoekresultaat voorbeeld
+                    </div>
+                    <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-1">
+                      <div className="text-[12px] text-[#047857] truncate font-medium">
+                        {serpUrl}
+                      </div>
+                      <div className="text-[17px] font-semibold text-[#1a0dab] leading-snug line-clamp-1">
+                        {serpTitle}
+                      </div>
+                      <div className="text-[13px] text-slate-600 leading-relaxed line-clamp-2">
+                        {serpDesc}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[12.5px] font-semibold text-slate-700">
+                        Meta titel
+                      </label>
+                      <span
+                        className={`text-[11.5px] tabular-nums font-semibold ${
+                          metaTitle.length > 65 ? 'text-rose-600' : 'text-slate-400'
+                        }`}
+                      >
+                        {metaTitle.length}/60 aanbevolen
+                      </span>
+                    </div>
+                    <input
+                      value={metaTitle}
+                      onChange={(e) => setMetaTitle(e.target.value)}
+                      placeholder={`${nameNl || 'Categorie'} vergelijken & beste prijzen | Dealyx.nl`}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:border-[#0A3761] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[12.5px] font-semibold text-slate-700">
+                        Meta beschrijving
+                      </label>
+                      <span
+                        className={`text-[11.5px] tabular-nums font-semibold ${
+                          metaDescription.length > 165 ? 'text-rose-600' : 'text-slate-400'
+                        }`}
+                      >
+                        {metaDescription.length}/155 aanbevolen
+                      </span>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={metaDescription}
+                      onChange={(e) => setMetaDescription(e.target.value)}
+                      placeholder={`Vergelijk actuele prijzen voor ${nameNl || 'producten'} bij Nederlandse webshops.`}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:border-[#0A3761] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                      Canonical URL (optioneel)
+                    </label>
+                    <input
+                      type="url"
+                      value={canonicalUrl}
+                      onChange={(e) => setCanonicalUrl(e.target.value)}
+                      placeholder={defaultCanonical}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-[12.5px] focus:border-[#0A3761] focus:outline-none"
+                    />
+                    <p className="mt-1 text-[11.5px] text-slate-500">
+                      Laat leeg om automatisch <span className="font-mono">{defaultCanonical}</span> te gebruiken.
+                    </p>
+                  </div>
+
+                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={robotsIndex}
+                      onChange={(e) => setRobotsIndex(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded accent-[#0A3761]"
+                    />
+                    <div>
+                      <div className="text-[13.5px] font-bold text-[#0A3761]">
+                        Laat zoekmachines deze categorie indexeren (index, follow)
+                      </div>
+                      <div className="text-[12px] text-slate-500">
+                        Schakel uit om <span className="font-mono">noindex, follow</span> in te stellen en deze URL uit sitemap.xml te verbergen.
+                      </div>
+                    </div>
+                  </label>
+                </>
+              )}
 
               {error && (
                 <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2 text-[13px] text-rose-700">
@@ -618,7 +904,7 @@ export function CategoriesManager({ categories, onRefresh, onToast }: Categories
                   disabled={saving}
                   className="rounded-lg bg-[#FF6600] px-5 py-2 text-[13.5px] font-bold text-white hover:bg-[#E55B00] disabled:opacity-60"
                 >
-                  {saving ? 'Opslaan...' : 'Opslaan'}
+                  {saving ? 'Opslaan...' : 'Categorie opslaan'}
                 </button>
               </div>
             </form>

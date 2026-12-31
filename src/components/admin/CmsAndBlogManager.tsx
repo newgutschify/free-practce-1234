@@ -11,6 +11,7 @@ export interface AdminCmsPage {
   content_mdx_or_html: string;
   meta_title: string;
   meta_description: string;
+  canonical_url?: string;
   is_published: boolean;
   updated_at: string;
 }
@@ -23,9 +24,11 @@ export interface AdminBlogPost {
   content_mdx_or_html: string;
   cover_image_url: string | null;
   category_id: string | null;
+  category_label?: string;
   product_ids: string[];
   meta_title: string;
   meta_description: string;
+  canonical_url?: string;
   status: 'draft' | 'published';
   published_at: string | null;
   updated_at: string;
@@ -48,6 +51,7 @@ export function CmsPagesManager({
   const [content, setContent] = useState('');
   const [metaTitle, setMetaTitle] = useState('');
   const [metaDescription, setMetaDescription] = useState('');
+  const [canonicalUrl, setCanonicalUrl] = useState('');
   const [isPublished, setIsPublished] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +64,7 @@ export function CmsPagesManager({
     setContent('## Nieuwe sectie\n\nSchrijf hier de inhoud in overzichtelijke alinea’s.');
     setMetaTitle('');
     setMetaDescription('');
+    setCanonicalUrl('');
     setIsPublished(true);
     setError(null);
     setFormOpen(true);
@@ -73,6 +78,7 @@ export function CmsPagesManager({
     setContent(p.content_mdx_or_html);
     setMetaTitle(p.meta_title);
     setMetaDescription(p.meta_description);
+    setCanonicalUrl(p.canonical_url ?? '');
     setIsPublished(p.is_published);
     setError(null);
     setFormOpen(true);
@@ -89,6 +95,7 @@ export function CmsPagesManager({
         content_mdx_or_html: content,
         meta_title: metaTitle,
         meta_description: metaDescription,
+        canonical_url: canonicalUrl.trim(),
         is_published: isPublished,
       };
       if (editing) {
@@ -129,10 +136,10 @@ export function CmsPagesManager({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-[24px] font-extrabold text-[#0A3761] tracking-tight">
-            CMS Pagina’s
+            Over ons, Contact &amp; Juridisch (Gedeeld)
           </h1>
           <p className="mt-1 text-[14px] text-slate-600">
-            Beheer statische pagina’s zoals Over ons, Hoe wij vergelijken, Privacybeleid en Affiliate disclosure.
+            Eén set gedeelde pagina’s voor heel <strong>Dealyx.nl</strong> (Prijsvergelijker én Kortingscodes) — geen duplicaten.
           </p>
         </div>
         <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6600] px-4 py-2 text-[13.5px] font-bold text-white hover:bg-[#E55B00] self-start sm:self-auto">
@@ -202,6 +209,10 @@ export function CmsPagesManager({
                 <input placeholder="Meta titel" value={metaTitle} onChange={(e) => setMetaTitle(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px]" />
                 <input placeholder="Meta beschrijving" value={metaDescription} onChange={(e) => setMetaDescription(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px]" />
               </div>
+              <div>
+                <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">Canonical URL (optioneel)</label>
+                <input type="url" placeholder={`https://dealyx.nl/${slugifyNl(slug || titleNl || 'pagina')}`} value={canonicalUrl} onChange={(e) => setCanonicalUrl(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-[12.5px]" />
+              </div>
               <label className="inline-flex items-center gap-2 text-[13.5px] font-medium text-slate-700">
                 <input type="checkbox" checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} className="h-4 w-4 accent-[#0A3761]" />
                 <span>Gepubliceerd</span>
@@ -241,10 +252,12 @@ export function BlogManager({
   const [content, setContent] = useState('');
   const [coverImageUrl, setCoverImageUrl] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [categoryLabel, setCategoryLabel] = useState('');
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [productSearch, setProductSearch] = useState('');
   const [metaTitle, setMetaTitle] = useState('');
   const [metaDescription, setMetaDescription] = useState('');
+  const [canonicalUrl, setCanonicalUrl] = useState('');
   const [status, setStatus] = useState<'draft' | 'published'>('draft');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -258,10 +271,12 @@ export function BlogManager({
     setContent('## Waar moet je op letten?\n\nVergelijk hieronder onze best geteste aanbiedingen.');
     setCoverImageUrl('/src/assets/images/hero_dutch_garden_1798561859604.jpg');
     setCategoryId(categories[0]?.id ?? '');
+    setCategoryLabel('Bespaartips');
     setSelectedProductIds([]);
     setProductSearch('');
     setMetaTitle('');
     setMetaDescription('');
+    setCanonicalUrl('');
     setStatus('published');
     setError(null);
     setFormOpen(true);
@@ -276,10 +291,12 @@ export function BlogManager({
     setContent(post.content_mdx_or_html);
     setCoverImageUrl(post.cover_image_url ?? '');
     setCategoryId(post.category_id ?? '');
+    setCategoryLabel(post.category_label ?? '');
     setSelectedProductIds(post.product_ids ?? []);
     setProductSearch('');
     setMetaTitle(post.meta_title);
     setMetaDescription(post.meta_description);
+    setCanonicalUrl(post.canonical_url ?? '');
     setStatus(post.status);
     setError(null);
     setFormOpen(true);
@@ -313,9 +330,11 @@ export function BlogManager({
         content_mdx_or_html: content,
         cover_image_url: coverImageUrl || null,
         category_id: categoryId || null,
+        category_label: categoryLabel.trim(),
         product_ids: selectedProductIds,
         meta_title: metaTitle,
         meta_description: metaDescription,
+        canonical_url: canonicalUrl.trim(),
         status,
       };
       if (editing) {
@@ -361,10 +380,10 @@ export function BlogManager({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-[24px] font-extrabold text-[#0A3761] tracking-tight">
-            Blog &amp; Koopgidsen
+            Blog &amp; Bespaartips (Gedeeld)
           </h1>
           <p className="mt-1 text-[14px] text-slate-600">
-            Koppel elk artikel aan een categorie én selecteer producten in de gewenste volgorde voor automatische vergelijkingskaarten.
+            Eén gedeeld blog voor heel <strong>Dealyx.nl</strong> (zichtbaar op <code>/blog</code> en bij Bespaartips). Koppel optioneel categorieën en producten.
           </p>
         </div>
         <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6600] px-4 py-2 text-[13.5px] font-bold text-white hover:bg-[#E55B00] self-start sm:self-auto">
@@ -437,7 +456,7 @@ export function BlogManager({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">Categorie</label>
                   <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[13.5px]">
@@ -453,6 +472,10 @@ export function BlogManager({
                     <option value="draft">Concept</option>
                     <option value="published">Gepubliceerd</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">Label (bijv. Bespaartips)</label>
+                  <input value={categoryLabel} onChange={(e) => setCategoryLabel(e.target.value)} placeholder="Bespaartips" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13px]" />
                 </div>
                 <div>
                   <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">Omslagafbeelding URL</label>
@@ -529,6 +552,10 @@ export function BlogManager({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <input placeholder="Meta titel" value={metaTitle} onChange={(e) => setMetaTitle(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px]" />
                 <input placeholder="Meta beschrijving" value={metaDescription} onChange={(e) => setMetaDescription(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px]" />
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">Canonical URL (optioneel)</label>
+                <input type="url" placeholder={`https://dealyx.nl/blog/${slugifyNl(slug || titleNl || 'artikel')}`} value={canonicalUrl} onChange={(e) => setCanonicalUrl(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-[12.5px]" />
               </div>
 
               {error && <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2 text-[13px] text-rose-700">{error}</div>}

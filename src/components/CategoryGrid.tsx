@@ -20,11 +20,23 @@ const PARENT_STYLE: Record<string, { iconBg: string; iconColor: string; accentBo
     accentBorder: 'hover:border-[#0A3761]/45',
     tag: 'Wonen & Interieur',
   },
+  buiten: {
+    iconBg: 'bg-emerald-50',
+    iconColor: 'text-emerald-700',
+    accentBorder: 'hover:border-emerald-600/45',
+    tag: 'Tuin & Buitenleven',
+  },
   outdoor: {
     iconBg: 'bg-emerald-50',
     iconColor: 'text-emerald-700',
     accentBorder: 'hover:border-emerald-600/45',
     tag: 'Tuin & Buitenleven',
+  },
+  'keuken-eten': {
+    iconBg: 'bg-orange-50',
+    iconColor: 'text-[#C2410C]',
+    accentBorder: 'hover:border-[#FF6600]/45',
+    tag: 'Koken & Tafelen',
   },
   'dining-kitchen': {
     iconBg: 'bg-orange-50',
@@ -36,8 +48,8 @@ const PARENT_STYLE: Record<string, { iconBg: string; iconColor: string; accentBo
 
 function ParentIcon({ slug, className }: { slug: string; className?: string }) {
   const cls = className ?? 'h-6 w-6';
-  if (slug === 'indoor') return <Sofa className={cls} strokeWidth={1.9} />;
-  if (slug === 'outdoor') return <Trees className={cls} strokeWidth={1.9} />;
+  if (slug === 'binnen' || slug === 'indoor') return <Sofa className={cls} strokeWidth={1.9} />;
+  if (slug === 'buiten' || slug === 'outdoor') return <Trees className={cls} strokeWidth={1.9} />;
   return <UtensilsCrossed className={cls} strokeWidth={1.9} />;
 }
 

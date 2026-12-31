@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ComparisonCategory, Product } from '../types/catalog';
 import { ProductBrandLogo } from './ProductBrandLogo';
+import { SafeRichText } from './SafeRichText';
 import { StoreLogo } from './StoreLogo';
 
 interface CategoryPageProps {
@@ -42,16 +43,14 @@ function formatNlPrice(amount: number): string {
   })}`;
 }
 
-function getCategoryPath(cat: ComparisonCategory, all: ComparisonCategory[]): string {
-  if (!cat.parent_id) return `/category/${cat.slug}`;
-  const parent = all.find((c) => c.id === cat.parent_id);
-  return parent ? `/category/${parent.slug}/${cat.slug}` : `/category/${cat.slug}`;
+function getCategoryPath(cat: ComparisonCategory, _all: ComparisonCategory[]): string {
+  return `/categorie/${cat.slug}`;
 }
 
 function ParentIcon({ slug, className }: { slug: string; className?: string }) {
   const cls = className ?? 'h-6 w-6';
-  if (slug === 'indoor') return <Sofa className={cls} strokeWidth={1.9} />;
-  if (slug === 'outdoor') return <Trees className={cls} strokeWidth={1.9} />;
+  if (slug === 'binnen' || slug === 'indoor') return <Sofa className={cls} strokeWidth={1.9} />;
+  if (slug === 'buiten' || slug === 'outdoor') return <Trees className={cls} strokeWidth={1.9} />;
   return <UtensilsCrossed className={cls} strokeWidth={1.9} />;
 }
 
@@ -207,25 +206,57 @@ export function CategoryPage({
     (onlyDeals ? 1 : 0);
 
   const pageTitle = category?.name_nl ?? categorySlug.replace(/-/g, ' ');
-  const parentIconSlug = parentCategory?.slug ?? category?.slug ?? 'outdoor';
+  const parentIconSlug = parentCategory?.slug ?? category?.slug ?? 'buiten';
   const lowestInCategory = products.length
     ? Math.min(...products.map((p) => p.lowestPrice))
     : null;
 
-  const faqs = [
-    {
-      q: `Hoe vergelijk ik de laagste prijs voor ${pageTitle}?`,
-      a: `Dealyx.nl vergelijkt automatisch actuele aanbiedingen van betrouwbare Nederlandse winkels op totaalprijs inclusief eventuele verzendkosten. Klik op een product om alle winkels, levertijden en 90-dagen prijshistorie te bekijken.`,
-    },
-    {
-      q: `Zijn alle prijzen in ${pageTitle} inclusief btw?`,
-      a: `Ja, alle getoonde prijzen zijn inclusief btw en worden direct vergeleken met Nederlandse bouwmarkten en webshops zoals Bol.com, Coolblue, Praxis, Hornbach en FonQ.`,
-    },
-    {
-      q: `Kan ik filteren op merk of winkel?`,
-      a: `Gebruik de filters aan de linkerzijde (op mobiel via de knop "Filters") om direct te filteren op merk, webshop, prijsklasse, beoordeling of producten met actuele prijsdaling.`,
-    },
-  ];
+  const faqs = useMemo(() => {
+    const custom = (category?.faqs ?? [])
+      .map((f) => ({ q: f.question.trim(), a: f.answer.trim() }))
+      .filter((f) => f.q && f.a);
+    if (custom.length > 0) return custom;
+    return [
+      {
+        q: `Hoe vergelijk ik de laagste prijs voor ${pageTitle}?`,
+        a: `Dealyx.nl vergelijkt automatisch actuele aanbiedingen van betrouwbare Nederlandse winkels op totaalprijs inclusief eventuele verzendkosten. Klik op een product om alle winkels, levertijden en 90-dagen prijshistorie te bekijken.`,
+      },
+      {
+        q: `Zijn alle prijzen in ${pageTitle} inclusief btw?`,
+        a: `Ja, alle getoonde prijzen zijn inclusief btw en worden direct vergeleken met Nederlandse bouwmarkten en webshops zoals Bol.com, Coolblue, Praxis, Hornbach en FonQ.`,
+      },
+      {
+        q: `Kan ik filteren op merk of winkel?`,
+        a: `Gebruik de filters aan de linkerzijde (op mobiel via de knop "Filters") om direct te filteren op merk, webshop, prijsklasse, beoordeling of producten met actuele prijsdaling.`,
+      },
+    ];
+  }, [category?.faqs, pageTitle]);
+
+  useEffect(() => {
+    if (!faqs.length) return;
+    const scriptId = 'dealyx-category-faq-jsonld';
+    const existing = document.getElementById(scriptId);
+    if (existing) existing.remove();
+    const script = document.createElement('script');
+    script.id = scriptId;
+    script.type = 'application/ld+json';
+    script.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    });
+    document.head.appendChild(script);
+    return () => {
+      script.remove();
+    };
+  }, [faqs]);
 
   const FilterPanel = (
     <div className="space-y-5">
@@ -479,9 +510,9 @@ export function CategoryPage({
             <div className="flex items-start gap-4">
               <div
                 className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border ${
-                  parentIconSlug === 'outdoor'
+                  parentIconSlug === 'buiten' || parentIconSlug === 'outdoor'
                     ? 'bg-emerald-50 border-emerald-200/70 text-emerald-700'
-                    : parentIconSlug === 'dining-kitchen'
+                    : parentIconSlug === 'keuken-eten' || parentIconSlug === 'dining-kitchen'
                       ? 'bg-orange-50 border-orange-200/70 text-[#C2410C]'
                       : 'bg-sky-50 border-sky-200/70 text-[#0A3761]'
                 }`}
@@ -1021,7 +1052,14 @@ export function CategoryPage({
               })}
             </div>
 
-            {/* Category SEO Buying Guide & FAQs */}
+            {/* Category SEO Bottom Content */}
+            {category?.bottom_content_nl?.trim() && (
+              <div className="mt-8 rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-7">
+                <SafeRichText content={category.bottom_content_nl} />
+              </div>
+            )}
+
+            {/* Category SEO FAQs */}
             <div className="mt-8 rounded-2xl border border-[#E2E8F0] bg-white p-6">
               <h2 className="text-[19px] font-extrabold text-[#0A3761]">
                 Veelgestelde vragen over {pageTitle}

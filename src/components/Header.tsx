@@ -51,9 +51,9 @@ const CATEGORY_STRIP: {
   highlight?: boolean;
 }[] = [
   { id: 'deals', label: 'Deals', icon: Percent, highlight: true },
-  { id: 'indoor', label: 'Indoor', icon: Sofa, category: 'indoor' },
-  { id: 'outdoor', label: 'Outdoor', icon: Trees, category: 'outdoor' },
-  { id: 'dining-kitchen', label: 'Dining & Kitchen', icon: UtensilsCrossed, category: 'dining-kitchen' },
+  { id: 'binnen', label: 'Indoor', icon: Sofa, category: 'binnen' },
+  { id: 'buiten', label: 'Outdoor', icon: Trees, category: 'buiten' },
+  { id: 'keuken-eten', label: 'Dining & Kitchen', icon: UtensilsCrossed, category: 'keuken-eten' },
   { id: 'meubels-banken', label: 'Meubels', icon: Armchair, category: 'meubels-banken' },
   { id: 'binnenverlichting', label: 'Verlichting', icon: Lamp, category: 'binnenverlichting' },
   { id: 'smart-home-klimaat', label: 'Smart Home', icon: Cpu, category: 'smart-home-klimaat' },

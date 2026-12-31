@@ -85,7 +85,7 @@ export function GutscheineLayout({
     e.preventDefault();
     setSuggestOpen(false);
     setMobileOpen(false);
-    onNavigate('/kortingscode/deals');
+    onNavigate('/kortingscode/aanbiedingen');
   };
 
   const go = (path: string) => {
@@ -289,7 +289,7 @@ export function GutscheineLayout({
               </button>
               <button
                 type="button"
-                onClick={() => go('/kortingscode/bespaartips')}
+                onClick={() => go('/blog')}
                 className="hover:text-[#FF6600] transition-colors whitespace-nowrap shrink-0"
               >
                 Bespaartips
@@ -371,7 +371,7 @@ export function GutscheineLayout({
               </button>
               <button
                 type="button"
-                onClick={() => go('/kortingscode/bespaartips')}
+                onClick={() => go('/blog')}
                 className="min-h-[44px] rounded-lg px-3 text-left hover:bg-white/10"
               >
                 Bespaartips
@@ -524,7 +524,7 @@ export function GutscheineLayout({
                 <li>
                   <button
                     type="button"
-                    onClick={() => go('/kortingscode/deals')}
+                    onClick={() => go('/kortingscode/aanbiedingen')}
                     className="hover:text-[#FF6600] transition-colors text-left"
                   >
                     Alle kortingscodes
@@ -551,7 +551,7 @@ export function GutscheineLayout({
                 <li>
                   <button
                     type="button"
-                    onClick={() => go('/kortingscode/bespaartips')}
+                    onClick={() => go('/blog')}
                     className="hover:text-[#FF6600] transition-colors text-left"
                   >
                     Bespaartips &amp; Blog
@@ -612,7 +612,7 @@ export function GutscheineLayout({
                     <li key={item.slug}>
                       <button
                         type="button"
-                        onClick={() => go(`/kortingscode/${item.slug}`)}
+                        onClick={() => go(`/${item.slug}`)}
                         className="hover:text-[#FF6600] transition-colors text-left"
                       >
                         {found?.title || item.fallbackTitle}

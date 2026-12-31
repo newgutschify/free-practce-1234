@@ -10,6 +10,7 @@ export interface PublicCmsPage {
   content_mdx_or_html: string;
   meta_title: string;
   meta_description: string;
+  canonical_url?: string;
   updated_at: string;
 }
 
@@ -22,6 +23,9 @@ export interface PublicBlogPost {
   cover_image_url: string | null;
   category_label: string;
   category_slug: string | null;
+  meta_title?: string;
+  meta_description?: string;
+  canonical_url?: string;
   published_at: string | null;
   products: Product[];
 }

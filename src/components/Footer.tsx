@@ -115,7 +115,7 @@ export function Footer({
             </h3>
             <ul className="space-y-2 text-[13.5px] text-slate-300">
               {cmsPages.length > 0 ? (
-                cmsPages.slice(0, 5).map((page) => (
+                cmsPages.slice(0, 6).map((page) => (
                   <li key={page.id}>
                     <button
                       type="button"
@@ -131,6 +131,9 @@ export function Footer({
                   <li><button type="button" onClick={() => onNavigatePath('/over-ons')} className="hover:text-white">Over ons</button></li>
                   <li><button type="button" onClick={() => onNavigatePath('/hoe-wij-vergelijken')} className="hover:text-white">Hoe wij vergelijken</button></li>
                   <li><button type="button" onClick={() => onNavigatePath('/privacybeleid')} className="hover:text-white">Privacybeleid</button></li>
+                  <li><button type="button" onClick={() => onNavigatePath('/cookieverklaring')} className="hover:text-white">Cookieverklaring</button></li>
+                  <li><button type="button" onClick={() => onNavigatePath('/affiliate-verklaring')} className="hover:text-white">Affiliate-verklaring</button></li>
+                  <li><button type="button" onClick={() => onNavigatePath('/contact')} className="hover:text-white">Contact</button></li>
                 </>
               )}
             </ul>

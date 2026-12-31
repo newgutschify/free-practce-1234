@@ -40,8 +40,8 @@ function createInitialSeed(): DualDatabaseSchema {
       {
         id: 'redir-cmp-1',
         module: 'comparison',
-        old_path: '/category/tuin-loungesets',
-        new_path: '/category/tuinmeubelen-loungesets',
+        old_path: '/categorie/tuin-loungesets',
+        new_path: '/categorie/tuinmeubelen-loungesets',
         created_at: daysAgoIso(14),
       },
       {
@@ -61,7 +61,7 @@ function createInitialSeed(): DualDatabaseSchema {
       {
         id: 'cat-indoor',
         name_nl: 'Indoor',
-        slug: 'indoor',
+        slug: 'binnen',
         parent_id: null,
         description_nl: 'Alles voor een stijlvol interieur: meubels, binnenverlichting, decoratie, opbergen en smart home.',
         icon_name: 'Sofa',
@@ -141,7 +141,7 @@ function createInitialSeed(): DualDatabaseSchema {
       {
         id: 'cat-outdoor',
         name_nl: 'Outdoor',
-        slug: 'outdoor',
+        slug: 'buiten',
         parent_id: null,
         description_nl: 'Complete tuin & buitenleven: tuinmeubelen, robotmaaiers, barbecues, gereedschap en overkappingen.',
         icon_name: 'Trees',
@@ -234,7 +234,7 @@ function createInitialSeed(): DualDatabaseSchema {
       {
         id: 'cat-dining-kitchen',
         name_nl: 'Dining & Kitchen',
-        slug: 'dining-kitchen',
+        slug: 'keuken-eten',
         parent_id: null,
         description_nl: 'Alles voor eten, koken en tafelen: eettafels, keukenapparatuur, koffie, pannen en servies.',
         icon_name: 'UtensilsCrossed',
@@ -548,13 +548,38 @@ function createInitialSeed(): DualDatabaseSchema {
         updated_at: daysAgoIso(10),
       },
       {
+        id: 'page-contact',
+        title_nl: 'Contact',
+        slug: 'contact',
+        content_mdx_or_html:
+          '## Contact opnemen met Dealyx.nl\n\nHeb je een vraag over een prijsvergelijking, een kortingscode gespot of wil je samenwerken als webshop in Home & Garden?\n\n### Redactie & Partners\n- E-mail: redactie@dealyx.nl\n- Reactietijd: binnen 1–2 werkdagen.',
+        meta_title: 'Contact | Dealyx.nl',
+        meta_description: 'Neem contact op met de redactie van Dealyx.nl voor vragen, tips of samenwerkingen.',
+        canonical_url: 'https://dealyx.nl/contact',
+        is_published: true,
+        updated_at: daysAgoIso(10),
+      },
+      {
+        id: 'page-cookieverklaring',
+        title_nl: 'Cookieverklaring',
+        slug: 'cookieverklaring',
+        content_mdx_or_html:
+          '## Cookieverklaring Dealyx.nl\n\nDealyx.nl gebruikt functionele cookies en lokale opslag om de website soepel te laten werken, bijvoorbeeld voor het onthouden van jouw verlanglijst, prijsalerts en voorkeuren.\n\n### Affiliate tracking\nWanneer je via een knop naar een aangesloten webshop gaat, kan een partnercookie worden geplaatst om de doorverwijzing correct te registreren.',
+        meta_title: 'Cookieverklaring | Dealyx.nl',
+        meta_description: 'Lees welke cookies Dealyx.nl gebruikt en hoe affiliate tracking werkt.',
+        canonical_url: 'https://dealyx.nl/cookieverklaring',
+        is_published: true,
+        updated_at: daysAgoIso(10),
+      },
+      {
         id: 'page-affiliate',
-        title_nl: 'Affiliate disclosure',
-        slug: 'affiliate-disclosure',
+        title_nl: 'Affiliate-verklaring',
+        slug: 'affiliate-verklaring',
         content_mdx_or_html:
           '## Hoe Dealyx.nl gratis blijft\n\nWanneer je via onze knop naar een winkel gaat en een aankoop doet, ontvangen wij mogelijk een kleine vergoeding van de winkel. Dit kost jou niets extra en beïnvloedt onze rangschikking op laagste totaalprijs niet.',
-        meta_title: 'Affiliate disclosure | Dealyx.nl',
-        meta_description: 'Transparantie over affiliate links en onafhankelijkheid.',
+        meta_title: 'Affiliate-verklaring | Dealyx.nl',
+        meta_description: 'Volledige transparantie over affiliate links en onafhankelijkheid op Dealyx.nl.',
+        canonical_url: 'https://dealyx.nl/affiliate-verklaring',
         is_published: true,
         updated_at: daysAgoIso(10),
       },
@@ -1276,107 +1301,11 @@ function createInitialSeed(): DualDatabaseSchema {
         is_active: true,
       },
     ],
-    cpn_blog_posts: [
-      {
-        id: 'dblog-loungesets',
-        title: 'Loungeset kopen met korting: de beste timing & slimme codes',
-        slug: 'loungeset-kopen-met-korting',
-        category_label: 'TUINMEUBELEN',
-        excerpt: 'Wanneer dalen loungesets het sterkst in prijs en hoe stapel je seizoenskorting met een geverifieerde kortingscode?',
-        content_mdx_or_html:
-          '## Slim besparen op je nieuwe loungeset\n\nLoungesets van aluminium of teakhout zijn een investering voor jaren. Met de juiste timing en een gecontroleerde kortingscode bespaar je eenvoudig €100,- tot €250,-.\n\n### 3 bewezen bespaartips\n- Koop vroeg in het voorjaar of tijdens de nazomersale in augustus.\n- Vergelijk procentuele codes (-15%) met vaste euro-vouchers (€50,-).\n- Let op gratis drempelbezorging en afhaalvoordeel in de showroom.',
-        cover_image_url: '/src/assets/images/product_hartman_lounge_1798561860432.jpg',
-        published_at: '2026-12-18',
-        meta_title: 'Loungeset kopen met korting | Dealyx Bespaartips',
-        meta_description: 'Ontdek wanneer loungesets het voordeligst zijn en hoe je kortingscodes slim inzet.',
-        is_published: true,
-      },
-      {
-        id: 'dblog-robotmaaiers',
-        title: 'Robotmaaier of grasmaaier: zo bespaar je op tuinonderhoud',
-        slug: 'besparen-op-robotmaaier-en-grasmaaier',
-        category_label: 'TUIN & GEREEDSCHAP',
-        excerpt: 'Van keuzekorting bij de bouwmarkt tot bundeldeals met installatieset: haal meer uit je tuinbudget zonder in te leveren op kwaliteit.',
-        content_mdx_or_html:
-          '## De slimste keuze voor jouw gazon\n\nEen robotmaaier scheelt wekelijks tijd, terwijl een accumaaier ideaal is voor kleinere stadstuinen. Met tijdelijke keuzekorting-codes en seizoensdeals betaal je nooit de volle adviesprijs.\n\n### Handige checklist vóór je bestelt\n- Kies altijd een model met 20% extra maaicapaciteit.\n- Check of begrenzingsdraad en laadstation standaard zijn inbegrepen.\n- Gebruik een geverifieerde bouwmarktcode voor directe kassakorting.',
-        cover_image_url: '/src/assets/images/product_bosch_mower_1798561859810.jpg',
-        published_at: '2026-12-12',
-        meta_title: 'Besparen op robotmaaiers | Dealyx Bespaartips',
-        meta_description: 'Tips voor extra korting op robotmaaiers, grasmaaiers en tuingereedschap.',
-        is_published: true,
-      },
-      {
-        id: 'dblog-energie-wonen',
-        title: 'Energiezuinig wonen: 6 upgrades die zichzelf snel terugverdienen',
-        slug: 'energiezuinig-wonen-slimme-upgrades',
-        category_label: 'SMART HOME & ENERGIE',
-        excerpt: 'Van slimme thermostaten en LED-buitenverlichting tot draagbare powerstations: zo pak je direct korting op duurzame upgrades.',
-        content_mdx_or_html:
-          '## Minder energiekosten met slimme aanpassingen\n\nKleine verbeteringen in huis leveren jaarlijks honderden euro’s besparing op. Combineer slimme thermostaten, tochtstrips en energiezuinige LED-verlichting met actuele kortingscodes.\n\n### Direct starten\n- Vervang halogeen buitenlampen door warmwitte LED-spots met schemersensor.\n- Profiteer van bundelvoordeel bij draagbare powerstations en zonnepanelen.\n- Controleer altijd of er een cashback-actie loopt bij de fabrikant.',
-        cover_image_url: '/src/assets/images/product_garden_lamp_1798561861269.jpg',
-        published_at: '2026-12-05',
-        meta_title: 'Energiezuinig wonen met korting | Dealyx Bespaartips',
-        meta_description: 'Bespaar dubbel op smart home en duurzame upgrades voor huis en tuin.',
-        is_published: true,
-      },
-    ],
+    // Blogs are unified inside cmp_blog_posts (ONE blog system for both Part 1 & Part 2)
+    cpn_blog_posts: [],
     cpn_newsletter_subscribers: [],
+    // Part 2 cpn_pages holds ONLY Part 2 hub pages (About/Contact/Legal live once in cmp_cms_pages)
     cpn_pages: [
-      {
-        id: 'cpn-page-over-ons',
-        title: 'Over Dealyx',
-        slug: 'over-ons',
-        content_mdx_or_html:
-          '## Over Dealyx\n\nDealyx is hét onafhankelijke Nederlandse kortingsplatform voor **Wonen & Tuin**. Elke dag verzamelen en controleren wij kortingscodes, vouchercodes en directe deals bij vertrouwde bouwmarkten, tuinwinkels en woonwebshops.\n\n### Onze belofte\n- 100% gratis en zonder verplicht account.\n- Dagelijks handmatig gecontroleerd op geldigheid en voorwaarden.\n- Transparante vermelding van gesponsorde posities.',
-        meta_title: 'Over Dealyx | Kortingscodes voor Wonen & Tuin',
-        meta_description: 'Lees hoe Dealyx dagelijks Nederlandse kortingscodes controleert.',
-        is_published: true,
-        updated_at: daysAgoIso(10),
-      },
-      {
-        id: 'cpn-page-privacybeleid',
-        title: 'Privacybeleid',
-        slug: 'privacybeleid',
-        content_mdx_or_html:
-          '## Privacybeleid Dealyx\n\nWij respecteren jouw privacy en verwerken persoonsgegevens uitsluitend conform de Algemene Verordening Gegevensbescherming (AVG).\n\n### Nieuwsbrief\nJe e-mailadres wordt alleen opgeslagen wanneer je daar expliciet toestemming voor geeft via het aanmeldformulier. Je kunt je op elk moment eenvoudig afmelden.',
-        meta_title: 'Privacybeleid | Dealyx',
-        meta_description: 'Informatie over gegevensbescherming en AVG bij Dealyx.',
-        is_published: true,
-        updated_at: daysAgoIso(10),
-      },
-      {
-        id: 'cpn-page-cookieverklaring',
-        title: 'Cookieverklaring',
-        slug: 'cookieverklaring',
-        content_mdx_or_html:
-          '## Cookieverklaring\n\nDealyx gebruikt functionele cookies en lokale opslag om de website soepel te laten werken, bijvoorbeeld voor het onthouden van jouw recente voorkeuren en stemmen op werkende codes.\n\n### Affiliate tracking\nWanneer je via een knop naar een aangesloten webshop gaat, kan een partnercookie worden geplaatst om de doorverwijzing correct te registreren.',
-        meta_title: 'Cookieverklaring | Dealyx',
-        meta_description: 'Lees welke cookies Dealyx gebruikt en hoe affiliate tracking werkt.',
-        is_published: true,
-        updated_at: daysAgoIso(10),
-      },
-      {
-        id: 'cpn-page-affiliate-verklaring',
-        title: 'Affiliate-verklaring',
-        slug: 'affiliate-verklaring',
-        content_mdx_or_html:
-          '## Affiliate-verklaring\n\nDealyx is gratis te gebruiken voor consumenten. Wanneer je via een link of knop op Dealyx een aankoop doet bij een partnerwinkel, ontvangen wij mogelijk een kleine vergoeding.\n\n### Geen extra kosten\nVoor jou als koper verandert de prijs nooit. Gesponsorde plaatsingen worden altijd duidelijk gelabeld met **Gesponsord** en voorzien van het kenmerk `rel="sponsored nofollow"`.',
-        meta_title: 'Affiliate-verklaring | Dealyx',
-        meta_description: 'Volledige transparantie over affiliate links en gesponsorde deals op Dealyx.',
-        is_published: true,
-        updated_at: daysAgoIso(10),
-      },
-      {
-        id: 'cpn-page-contact',
-        title: 'Contact',
-        slug: 'contact',
-        content_mdx_or_html:
-          '## Contact opnemen met Dealyx\n\nHeb je een nieuwe kortingscode gespot, werkt een actie niet meer of wil je samenwerken als webshop in Wonen & Tuin?\n\n### Redactie & Partners\n- E-mail: redactie@dealyx.nl\n- Reactietijd: binnen 1–2 werkdagen.',
-        meta_title: 'Contact | Dealyx',
-        meta_description: 'Neem contact op met de Dealyx redactie voor tips of samenwerkingen.',
-        is_published: true,
-        updated_at: daysAgoIso(10),
-      },
       {
         id: 'cpn-page-bedrijven',
         title: 'Alle bedrijven & winkels',
@@ -1547,8 +1476,217 @@ export function loadDb(): DualDatabaseSchema {
         }
         cmpMigrated = true;
       }
+
+      // One-time migration: ensure SEO fields (bottom_content_nl, faqs, canonical_url, robots_index) on cmp_categories
+      let seoMigrated = false;
+      const DEFAULT_CAT_SEO: Record<
+        string,
+        { bottom_content_nl: string; faqs: { question: string; answer: string }[] }
+      > = {
+        'cat-indoor': {
+          bottom_content_nl:
+            '## Slim vergelijken voor Indoor & Interieur\n\nVan comfortabele banken en sfeerverlichting tot slimme thermostaten: op Dealyx.nl vergelijk je direct de actuele totaalprijs inclusief verzendkosten bij betrouwbare Nederlandse woonwinkels.\n\n### Waar let je op bij het kopen van interieurproducten?\n- Vergelijk altijd meerdere webshops op prijs, levertijd en retourvoorwaarden.\n- Gebruik de 90-dagen prijshistorie om te zien of een actie echt voordelig is.\n- Filter eenvoudig op merk of prijsklasse om snel de beste keuze te maken.',
+          faqs: [
+            {
+              question: 'Welke winkels vergelijkt Dealyx.nl voor Indoor producten?',
+              answer:
+                'Wij vergelijken onder andere Bol.com, Coolblue, FonQ, Leen Bakker, Karwei, Praxis en Hornbach op actuele totaalprijs inclusief verzending.',
+            },
+            {
+              question: 'Hoe weet ik of een meubel- of verlichtingsdeal echt scherp is?',
+              answer:
+                'Op elke productpagina zie je de laagste prijs vergeleken met het gemiddelde en de prijshistorie van de afgelopen maanden.',
+            },
+          ],
+        },
+        'cat-outdoor': {
+          bottom_content_nl:
+            '## De beste prijzen voor Outdoor, Tuin & Buitenleven\n\nOf je nu een robotmaaier, loungeset, barbecue of hogedrukreiniger zoekt: met Dealyx.nl bespaar je eenvoudig tientallen tot honderden euro’s door aanbiedingen van bouwmarkten en tuinwinkels naast elkaar te zetten.\n\n### Bespaartips voor tuinproducten\n- Controleer altijd of verzendkosten en bezorging op afspraak zijn inbegrepen.\n- Houd aanbiedingen buiten de piekmaanden in de gaten voor extra seizoensvoordeel.\n- Kies voor weerbestendige materialen zoals aluminium en IP65 buitenverlichting.',
+          faqs: [
+            {
+              question: 'Zijn prijzen voor tuinmeubelen en barbecues inclusief bezorging?',
+              answer:
+                'Wij sorteren en vergelijken transparant op totaalprijs inclusief eventuele verzendkosten, zodat je nooit voor verrassingen staat.',
+            },
+            {
+              question: 'Kan ik filteren op topmerken zoals Bosch, Weber en Kärcher?',
+              answer:
+                'Ja, gebruik het merkenfilter aan de linkerkant om direct alle actuele aanbiedingen van jouw favoriete merk te bekijken.',
+            },
+          ],
+        },
+        'cat-dining-kitchen': {
+          bottom_content_nl:
+            '## Eten, koken & tafelen voor de laagste totaalprijs\n\nIn de categorie Dining & Kitchen vind je alles van eettafels en eetkamerstoelen tot airfryers, koffiemachines, inductiepannen en servies. Dealyx.nl bundelt actuele prijzen van Nederlandse webshops in één overzicht.\n\n### Slim kiezen voor keuken en eetkamer\n- Let bij keukenapparatuur op energielabel, inhoud en garantieperiode.\n- Vergelijk bundeldeals en acties voor pannen- en serviessets.\n- Filter direct op jouw budget om binnen seconden de beste deal te vinden.',
+          faqs: [
+            {
+              question: 'Hoe vaak worden prijzen in Dining & Kitchen bijgewerkt?',
+              answer:
+                'Prijzen, voorraadstatus en actuele aanbiedingen worden doorlopend ververst zodat je altijd de meest actuele deals ziet.',
+            },
+            {
+              question: 'Zijn alle getoonde bedragen inclusief btw?',
+              answer:
+                'Ja, alle prijzen op Dealyx.nl zijn inclusief btw en weergegeven in euro’s.',
+            },
+          ],
+        },
+      };
+      for (const cat of parsed.cmp_categories ?? []) {
+        if (typeof cat.robots_index !== 'boolean') {
+          cat.robots_index = true;
+          seoMigrated = true;
+        }
+        if (typeof cat.canonical_url !== 'string') {
+          cat.canonical_url = '';
+          seoMigrated = true;
+        }
+        if (typeof cat.bottom_content_nl !== 'string') {
+          cat.bottom_content_nl = DEFAULT_CAT_SEO[cat.id]?.bottom_content_nl ?? '';
+          seoMigrated = true;
+        } else if (!cat.bottom_content_nl && DEFAULT_CAT_SEO[cat.id]) {
+          cat.bottom_content_nl = DEFAULT_CAT_SEO[cat.id].bottom_content_nl;
+          seoMigrated = true;
+        }
+        if (!Array.isArray(cat.faqs)) {
+          cat.faqs = DEFAULT_CAT_SEO[cat.id]?.faqs ?? [];
+          seoMigrated = true;
+        } else if (cat.faqs.length === 0 && DEFAULT_CAT_SEO[cat.id]) {
+          cat.faqs = DEFAULT_CAT_SEO[cat.id].faqs;
+          seoMigrated = true;
+        }
+      }
+
+      // One-time migration: unify About/Contact/Legal pages into cmp_cms_pages & remove duplicates from cpn_pages
+      let unifiedMigrated = false;
+      const SHARED_LEGAL_SLUGS = new Set([
+        'over-ons',
+        'contact',
+        'privacybeleid',
+        'cookieverklaring',
+        'affiliate-verklaring',
+        'affiliate-disclosure',
+        'hoe-wij-vergelijken',
+      ]);
+      parsed.cmp_cms_pages = parsed.cmp_cms_pages ?? [];
+      for (const cp of parsed.cpn_pages ?? []) {
+        if (!SHARED_LEGAL_SLUGS.has(cp.slug)) continue;
+        const targetSlug = cp.slug === 'affiliate-disclosure' ? 'affiliate-verklaring' : cp.slug;
+        const exists = parsed.cmp_cms_pages.some((p) => p.slug === targetSlug);
+        if (!exists) {
+          parsed.cmp_cms_pages.push({
+            id: cp.id.startsWith('cpn-') ? cp.id.replace(/^cpn-/, '') : cp.id,
+            title_nl: cp.title,
+            slug: targetSlug,
+            content_mdx_or_html: cp.content_mdx_or_html,
+            meta_title: cp.meta_title,
+            meta_description: cp.meta_description,
+            canonical_url: `https://dealyx.nl/${targetSlug}`,
+            is_published: cp.is_published,
+            updated_at: cp.updated_at || nowIso(),
+          });
+          unifiedMigrated = true;
+        }
+      }
+      // Rename legacy affiliate-disclosure inside cmp_cms_pages to affiliate-verklaring once
+      const legacyAff = parsed.cmp_cms_pages.find((p) => p.slug === 'affiliate-disclosure');
+      if (legacyAff) {
+        if (!parsed.cmp_cms_pages.some((p) => p.slug === 'affiliate-verklaring')) {
+          legacyAff.slug = 'affiliate-verklaring';
+          legacyAff.title_nl = 'Affiliate-verklaring';
+          legacyAff.canonical_url = 'https://dealyx.nl/affiliate-verklaring';
+          recordPathRedirect(parsed, 'comparison', '/affiliate-disclosure', '/affiliate-verklaring');
+        } else {
+          parsed.cmp_cms_pages = parsed.cmp_cms_pages.filter((p) => p.slug !== 'affiliate-disclosure');
+        }
+        unifiedMigrated = true;
+      }
+      // Ensure required shared pages exist (contact, cookieverklaring)
+      const freshForPages = createInitialSeed();
+      for (const sp of freshForPages.cmp_cms_pages) {
+        if (!parsed.cmp_cms_pages.some((p) => p.slug === sp.slug)) {
+          parsed.cmp_cms_pages.push(sp);
+          unifiedMigrated = true;
+        }
+      }
+      // Remove duplicate About/Contact/Legal pages from cpn_pages
+      const prevCpnPageCount = (parsed.cpn_pages ?? []).length;
+      parsed.cpn_pages = (parsed.cpn_pages ?? []).filter((p) => !SHARED_LEGAL_SLUGS.has(p.slug));
+      if (parsed.cpn_pages.length !== prevCpnPageCount) {
+        unifiedMigrated = true;
+      }
+
+      // One-time migration: unify cpn_blog_posts into cmp_blog_posts & clear duplicate cpn_blog_posts
+      parsed.cmp_blog_posts = parsed.cmp_blog_posts ?? [];
+      if ((parsed.cpn_blog_posts ?? []).length > 0) {
+        for (const bp of parsed.cpn_blog_posts) {
+          if (!parsed.cmp_blog_posts.some((b) => b.slug === bp.slug)) {
+            parsed.cmp_blog_posts.push({
+              id: bp.id,
+              title_nl: bp.title,
+              slug: bp.slug,
+              excerpt_nl: bp.excerpt,
+              content_mdx_or_html: bp.content_mdx_or_html,
+              cover_image_url: bp.cover_image_url || null,
+              category_id: null,
+              category_label: bp.category_label || 'Bespaartips',
+              product_ids: [],
+              meta_title: bp.meta_title,
+              meta_description: bp.meta_description,
+              canonical_url: `https://dealyx.nl/blog/${bp.slug}`,
+              status: bp.is_published ? 'published' : 'draft',
+              published_at: bp.is_published ? bp.published_at || nowIso() : null,
+              updated_at: bp.published_at || nowIso(),
+            });
+          }
+        }
+        parsed.cpn_blog_posts = [];
+        unifiedMigrated = true;
+      }
+
+      // Ensure legacy admin roles map cleanly to super_admin
+      for (const u of parsed.admin_users ?? []) {
+        if (u.role === 'admin' || u.role === 'editor') {
+          u.role = 'super_admin';
+          unifiedMigrated = true;
+        }
+      }
+
+      // One-time migration: switch English parent slugs & category/product redirect paths to 100% Dutch
+      const dutchParentMap: Record<string, string> = {
+        indoor: 'binnen',
+        outdoor: 'buiten',
+        'dining-kitchen': 'keuken-eten',
+      };
+      for (const cat of parsed.cmp_categories ?? []) {
+        const mapped = dutchParentMap[cat.slug];
+        if (mapped && !parsed.cmp_categories.some((other) => other.slug === mapped)) {
+          const oldSlug = cat.slug;
+          cat.slug = mapped;
+          if (!cat.canonical_url || cat.canonical_url.includes(`/category/${oldSlug}`) || cat.canonical_url.includes(`/categorie/${oldSlug}`)) {
+            cat.canonical_url = `https://dealyx.nl/categorie/${mapped}`;
+          }
+          recordPathRedirect(parsed, 'comparison', `/categorie/${oldSlug}`, `/categorie/${mapped}`);
+          recordPathRedirect(parsed, 'comparison', `/category/${oldSlug}`, `/categorie/${mapped}`);
+          unifiedMigrated = true;
+        }
+      }
+      // Rewrite any legacy /category/ or /product/ redirect targets to Dutch /categorie/ and /producten/
+      for (const redir of parsed.slug_redirects ?? []) {
+        if (redir.module === 'comparison') {
+          const nextNew = redir.new_path
+            .replace(/^\/category\/[^/]+\//, '/categorie/')
+            .replace(/^\/category\//, '/categorie/')
+            .replace(/^\/products?\//, '/producten/');
+          if (nextNew !== redir.new_path) {
+            redir.new_path = nextNew;
+            unifiedMigrated = true;
+          }
+        }
+      }
+
       cachedDb = parsed;
-      if (hubsAdded || cmpMigrated) {
+      if (hubsAdded || cmpMigrated || seoMigrated || unifiedMigrated) {
         try {
           saveDb(parsed);
         } catch {

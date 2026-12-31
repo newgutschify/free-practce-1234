@@ -88,10 +88,7 @@ function mapStoreId(slug: string): StoreId {
 
 function buildCategoryUrl(selectedSlug: string, categories: ComparisonCategory[]): string {
   const cat = categories.find((c) => c.slug === selectedSlug || c.id === selectedSlug);
-  if (!cat) return `/category/${selectedSlug}`;
-  if (!cat.parent_id) return `/category/${cat.slug}`;
-  const parent = categories.find((c) => c.id === cat.parent_id);
-  return parent ? `/category/${parent.slug}/${cat.slug}` : `/category/${cat.slug}`;
+  return `/categorie/${cat ? cat.slug : selectedSlug}`;
 }
 
 function matchesCategoryFilter(
@@ -138,7 +135,7 @@ function mapApiProduct(p: ApiProduct): Product & { slug?: string; categorySlug?:
     brand: p.brand || 'MERK',
     title: p.title_nl,
     shortDesc: p.description_nl,
-    category: p.category_slug || p.primary_category_id || 'outdoor',
+    category: p.category_slug || p.primary_category_id || 'buiten',
     categoryLabel: p.category_label,
     image: p.image_url,
     rating: p.rating_avg || 4.6,
@@ -303,34 +300,157 @@ export default function App() {
 
   const savedProducts = useMemo(() => products.filter((p) => wishlist.includes(p.id)), [products, wishlist]);
 
-  // Independent SEO title & meta for Comparison module (including per-category SEO)
+  // Independent SEO title, meta description, canonical & robots for Dealyx.nl
   useEffect(() => {
     if (isAdminRoute || isGutscheineRoute) return;
-    const catMatch = pathname.match(/^\/category\/([^/]+)(?:\/([^/]+))?$/);
-    const metaDesc = document.querySelector('meta[name="description"]');
+    const ensureMeta = (name: string) => {
+      let el = document.querySelector(`meta[name="${name}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute('name', name);
+        document.head.appendChild(el);
+      }
+      return el;
+    };
+    const setCanonical = (href: string) => {
+      let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement('link');
+        link.setAttribute('rel', 'canonical');
+        document.head.appendChild(link);
+      }
+      link.setAttribute('href', href);
+    };
+
+    const metaDesc = ensureMeta('description');
+    const metaRobots = ensureMeta('robots');
+    const origin = window.location.origin;
+
+    const prodMatch = pathname.match(/^\/(?:producten|products?)\/([^/]+)$/);
+    if (prodMatch) {
+      const prod = products.find((p) => p.slug === prodMatch[1] || p.id === prodMatch[1]);
+      if (prod) {
+        document.title = `${prod.title} prijzen vergelijken | Dealyx.nl`;
+        metaDesc.setAttribute(
+          'content',
+          prod.shortDesc ||
+            `Vergelijk de laagste prijs voor ${prod.title} bij ${prod.offers.length} Nederlandse winkels op Dealyx.nl.`,
+        );
+        metaRobots.setAttribute('content', 'index, follow');
+        setCanonical(`${origin}/producten/${prod.slug || prod.id}`);
+        return;
+      }
+    }
+
+    const catMatch = pathname.match(/^\/(?:categorie|category)\/([^/]+)(?:\/([^/]+))?$/);
     if (catMatch) {
       const slug = catMatch[2] || catMatch[1];
       const cat = apiCategories.find((c) => c.slug === slug || c.id === slug);
       const label = cat?.name_nl ?? slug.replace(/-/g, ' ');
       document.title = cat?.meta_title?.trim() || `${label} vergelijken | Dealyx.nl`;
-      if (metaDesc) {
-        metaDesc.setAttribute(
-          'content',
-          cat?.meta_description?.trim() ||
-            cat?.description_nl?.trim() ||
-            `Vergelijk actuele prijzen en aanbiedingen voor ${label} bij Nederlandse winkels op Dealyx.nl.`,
-        );
-      }
-      return;
-    }
-    document.title = 'Dealyx.nl – Prijsvergelijker & Beste Deals voor Nederland';
-    if (metaDesc) {
       metaDesc.setAttribute(
         'content',
-        'Vergelijk realtime de laagste prijzen voor de beste producten bij vertrouwde Nederlandse webshops op Dealyx.nl.',
+        cat?.meta_description?.trim() ||
+          cat?.description_nl?.trim() ||
+          `Vergelijk actuele prijzen en aanbiedingen voor ${label} bij Nederlandse winkels op Dealyx.nl.`,
       );
+      metaRobots.setAttribute('content', cat?.robots_index === false ? 'noindex, follow' : 'index, follow');
+      const fallbackCanonical = cat
+        ? `${origin}/categorie/${cat.slug}`
+        : `${origin}/categorie/${slug}`;
+      setCanonical(cat?.canonical_url?.trim() || fallbackCanonical);
+      return;
     }
-  }, [isAdminRoute, isGutscheineRoute, pathname, apiCategories]);
+
+    if (pathname.startsWith('/blog/')) {
+      const blogSlug = pathname.slice(6);
+      const post = blogPosts.find((b) => b.slug === blogSlug);
+      if (post) {
+        document.title = post.meta_title?.trim() || `${post.title_nl} | Dealyx.nl`;
+        metaDesc.setAttribute('content', post.meta_description?.trim() || post.excerpt_nl);
+        metaRobots.setAttribute('content', 'index, follow');
+        setCanonical(post.canonical_url?.trim() || `${origin}/blog/${post.slug}`);
+        return;
+      }
+    }
+
+    if (pathname === '/blog') {
+      document.title = 'Blog & Bespaartips | Dealyx.nl';
+      metaDesc.setAttribute(
+        'content',
+        'Praktische koopgidsen, bespaartips en actueel advies voor wonen, tuin en slim online shoppen op Dealyx.nl.',
+      );
+      metaRobots.setAttribute('content', 'index, follow');
+      setCanonical(`${origin}/blog`);
+      return;
+    }
+
+    const pageSlug =
+      pathname !== '/' &&
+      !pathname.startsWith('/producten/') &&
+      !pathname.startsWith('/products/') &&
+      !pathname.startsWith('/product/')
+        ? pathname.slice(1)
+        : null;
+    const cmsPage = pageSlug ? cmsPages.find((p) => p.slug === pageSlug) : null;
+    if (cmsPage) {
+      document.title = cmsPage.meta_title?.trim() || `${cmsPage.title_nl} | Dealyx.nl`;
+      metaDesc.setAttribute(
+        'content',
+        cmsPage.meta_description?.trim() || `${cmsPage.title_nl} – Dealyx.nl.`,
+      );
+      metaRobots.setAttribute('content', 'index, follow');
+      setCanonical(cmsPage.canonical_url?.trim() || `${origin}/${cmsPage.slug}`);
+      return;
+    }
+
+    document.title = 'Dealyx.nl – Prijsvergelijker & Beste Deals voor Nederland';
+    metaDesc.setAttribute(
+      'content',
+      'Vergelijk realtime de laagste prijzen voor de beste producten bij vertrouwde Nederlandse webshops op Dealyx.nl.',
+    );
+    metaRobots.setAttribute('content', 'index, follow');
+    setCanonical(`${origin}${pathname === '/' ? '/' : pathname}`);
+  }, [isAdminRoute, isGutscheineRoute, pathname, apiCategories, products, cmsPages, blogPosts]);
+
+  // Normalize legacy English/nested URLs client-side to clean 100% Dutch URLs
+  useEffect(() => {
+    if (isAdminRoute || isGutscheineRoute) return;
+    const mapParent: Record<string, string> = {
+      indoor: 'binnen',
+      outdoor: 'buiten',
+      'dining-kitchen': 'keuken-eten',
+    };
+    const nestedCat = pathname.match(/^\/(?:categorie|category)\/[^/]+\/([a-z0-9-]+)\/?$/i);
+    if (nestedCat) {
+      const slug = mapParent[nestedCat[1].toLowerCase()] || nestedCat[1];
+      const next = `/categorie/${slug}`;
+      window.history.replaceState({}, '', next);
+      setPathname(next);
+      return;
+    }
+    const englishCat = pathname.match(/^\/category\/([a-z0-9-]+)\/?$/i);
+    if (englishCat) {
+      const slug = mapParent[englishCat[1].toLowerCase()] || englishCat[1];
+      const next = `/categorie/${slug}`;
+      window.history.replaceState({}, '', next);
+      setPathname(next);
+      return;
+    }
+    const oldParent = pathname.match(/^\/categorie\/(indoor|outdoor|dining-kitchen)\/?$/i);
+    if (oldParent) {
+      const next = `/categorie/${mapParent[oldParent[1].toLowerCase()]}`;
+      window.history.replaceState({}, '', next);
+      setPathname(next);
+      return;
+    }
+    const legacyProd = pathname.match(/^\/products?\/([a-z0-9-]+)\/?$/i);
+    if (legacyProd) {
+      const next = `/producten/${legacyProd[1]}`;
+      window.history.replaceState({}, '', next);
+      setPathname(next);
+    }
+  }, [isAdminRoute, isGutscheineRoute, pathname]);
 
   // ==========================================
   // ROUTE GROUP 1: UNIFIED PROTECTED /admin
@@ -455,12 +575,12 @@ export default function App() {
     }
   };
 
-  const productMatch = pathname.match(/^\/product\/([^/]+)$/);
+  const productMatch = pathname.match(/^\/(?:producten|products?)\/([^/]+)$/);
   const activeProductDetail = productMatch
     ? products.find((p) => p.slug === productMatch[1] || p.id === productMatch[1])
     : null;
 
-  const categoryMatch = pathname.match(/^\/category\/([^/]+)(?:\/([^/]+))?$/);
+  const categoryMatch = pathname.match(/^\/(?:categorie|category)\/([^/]+)(?:\/([^/]+))?$/);
   const categorySlugFromUrl = categoryMatch ? categoryMatch[2] || categoryMatch[1] : null;
   const activeUrlCategoryObj = categorySlugFromUrl
     ? apiCategories.find((c) => c.slug === categorySlugFromUrl || c.id === categorySlugFromUrl) ?? null
@@ -479,7 +599,10 @@ export default function App() {
     pathname !== '/' &&
     pathname !== '/blog' &&
     !pathname.startsWith('/blog/') &&
+    !pathname.startsWith('/producten/') &&
+    !pathname.startsWith('/products/') &&
     !pathname.startsWith('/product/') &&
+    !pathname.startsWith('/categorie/') &&
     !pathname.startsWith('/category/')
       ? pathname.slice(1)
       : null;
@@ -536,7 +659,7 @@ export default function App() {
             onToggleSave={handleToggleSave}
             onCompare={(p) => {
               const slug = (p as Product & { slug?: string }).slug;
-              if (slug) navigatePath(`/product/${slug}`);
+              if (slug) navigatePath(`/producten/${slug}`);
               else setSelectedProduct(p);
             }}
             onNavigatePath={navigatePath}
@@ -635,7 +758,7 @@ export default function App() {
                           onToggleSave={handleToggleSave}
                           onCompare={(p) => {
                             const slug = (p as Product & { slug?: string }).slug;
-                            if (slug) navigatePath(`/product/${slug}`);
+                            if (slug) navigatePath(`/producten/${slug}`);
                             else setSelectedProduct(p);
                           }}
                         />
@@ -654,7 +777,7 @@ export default function App() {
               onToggleSave={handleToggleSave}
               onCompare={(p) => {
                 const slug = (p as Product & { slug?: string }).slug;
-                if (slug) navigatePath(`/product/${slug}`);
+                if (slug) navigatePath(`/producten/${slug}`);
                 else setSelectedProduct(p);
               }}
               onSelectCategory={openCategoryPage}

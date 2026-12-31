@@ -18,10 +18,13 @@ interface HeroSectionProps {
 function getFilterIcon(id: string) {
   const cls = 'h-3.5 w-3.5 shrink-0';
   switch (id) {
+    case 'binnen':
     case 'indoor':
       return <Sofa className={cls} />;
+    case 'buiten':
     case 'outdoor':
       return <Trees className={cls} />;
+    case 'keuken-eten':
     case 'dining-kitchen':
       return <UtensilsCrossed className={cls} />;
     case 'tuinmeubelen':
