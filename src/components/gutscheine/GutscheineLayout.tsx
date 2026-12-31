@@ -220,34 +220,26 @@ export function GutscheineLayout({
               )}
             </div>
 
-            {/* Single-line coupon-only navigation */}
+            {/* Single-line Dutch navigation for Dealyx */}
             <nav
-              className="hidden lg:flex items-center gap-6 text-[14px] font-semibold text-white/90 shrink-0"
+              className="hidden lg:flex items-center gap-5 text-[13.5px] font-semibold text-white/90 shrink-0"
               aria-label="Hoofdnavigatie"
             >
-              <button
-                type="button"
-                onClick={() => go('/kortingscode/deals')}
-                className="hover:text-[#FF6600] transition-colors whitespace-nowrap shrink-0"
-              >
-                Kortingscodes
-              </button>
-              <button
-                type="button"
-                onClick={() => go('/kortingscode/merken')}
-                className="hover:text-[#FF6600] transition-colors whitespace-nowrap shrink-0"
-              >
-                Merken
-              </button>
-
-              <div ref={catMenuRef} className="relative">
+              <div ref={catMenuRef} className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={() => go('/kortingscode/categorieen')}
+                  className="hover:text-[#FF6600] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Categorieën
+                </button>
                 <button
                   type="button"
                   onClick={() => setCatMenuOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 hover:text-[#FF6600] transition-colors whitespace-nowrap shrink-0"
+                  className="ml-0.5 inline-flex h-7 w-6 items-center justify-center rounded text-white/80 hover:text-[#FF6600] transition-colors shrink-0"
                   aria-expanded={catMenuOpen}
+                  aria-label="Toon categorieën menu"
                 >
-                  <span>Categorieën</span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 transition-transform duration-150 ${
                       catMenuOpen ? 'rotate-180' : ''
@@ -255,7 +247,15 @@ export function GutscheineLayout({
                   />
                 </button>
                 {catMenuOpen && (
-                  <div className="absolute right-0 top-full mt-2.5 w-[250px] rounded-xl border border-[#E2E8F0] bg-white p-1.5 text-[#0F172A] shadow-2xl z-50">
+                  <div className="absolute right-0 top-full mt-2.5 w-[264px] rounded-xl border border-[#E2E8F0] bg-white p-1.5 text-[#0F172A] shadow-2xl z-50">
+                    <button
+                      type="button"
+                      onClick={() => go('/kortingscode/categorieen')}
+                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] font-extrabold text-[#FF6600] hover:bg-[#FFF4EC] border-b border-slate-100 mb-1 pb-2"
+                    >
+                      <span>Alle categorieën bekijken</span>
+                      <span className="text-[11.5px] tabular-nums">{categories.length}</span>
+                    </button>
                     {categories.map((cat) => (
                       <button
                         key={cat.id}
@@ -273,6 +273,20 @@ export function GutscheineLayout({
                 )}
               </div>
 
+              <button
+                type="button"
+                onClick={() => go('/kortingscode/speciale-aanbiedingen')}
+                className="hover:text-[#FF6600] transition-colors whitespace-nowrap shrink-0"
+              >
+                Speciale aanbiedingen
+              </button>
+              <button
+                type="button"
+                onClick={() => go('/kortingscode/bedrijven')}
+                className="hover:text-[#FF6600] transition-colors whitespace-nowrap shrink-0"
+              >
+                Bedrijven
+              </button>
               <button
                 type="button"
                 onClick={() => go('/kortingscode/bespaartips')}
@@ -333,40 +347,49 @@ export function GutscheineLayout({
               ))}
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 text-[14px] font-semibold text-white">
+            <div className="grid grid-cols-1 gap-1 text-[14.5px] font-semibold text-white">
               <button
                 type="button"
-                onClick={() => go('/kortingscode/deals')}
-                className="rounded-lg px-3 py-2 text-left hover:bg-white/10"
+                onClick={() => go('/kortingscode/categorieen')}
+                className="min-h-[44px] rounded-lg px-3 text-left hover:bg-white/10"
               >
-                Kortingscodes
+                Categorieën
               </button>
               <button
                 type="button"
-                onClick={() => go('/kortingscode/merken')}
-                className="rounded-lg px-3 py-2 text-left hover:bg-white/10"
+                onClick={() => go('/kortingscode/speciale-aanbiedingen')}
+                className="min-h-[44px] rounded-lg px-3 text-left hover:bg-white/10"
               >
-                Merken
+                Speciale aanbiedingen
+              </button>
+              <button
+                type="button"
+                onClick={() => go('/kortingscode/bedrijven')}
+                className="min-h-[44px] rounded-lg px-3 text-left hover:bg-white/10"
+              >
+                Bedrijven A–Z
               </button>
               <button
                 type="button"
                 onClick={() => go('/kortingscode/bespaartips')}
-                className="rounded-lg px-3 py-2 text-left hover:bg-white/10"
+                className="min-h-[44px] rounded-lg px-3 text-left hover:bg-white/10"
               >
                 Bespaartips
-              </button>
-              <button
-                type="button"
-                onClick={() => go('/kortingscode/over-ons')}
-                className="rounded-lg px-3 py-2 text-left hover:bg-white/10"
-              >
-                Over Dealyx
               </button>
             </div>
 
             <div className="border-t border-white/10 pt-3">
-              <div className="px-3 text-[11.5px] font-bold text-white/60 mb-1.5">
-                Categorieën
+              <div className="flex items-center justify-between px-3 mb-2">
+                <span className="text-[11.5px] font-bold uppercase tracking-wider text-white/60">
+                  Populaire categorieën
+                </span>
+                <button
+                  type="button"
+                  onClick={() => go('/kortingscode/categorieen')}
+                  className="text-[12px] font-bold text-[#FDBA74] hover:underline"
+                >
+                  Alles ({categories.length})
+                </button>
               </div>
               <div className="grid grid-cols-2 gap-1">
                 {categories.map((cat) => (
@@ -374,7 +397,7 @@ export function GutscheineLayout({
                     key={cat.id}
                     type="button"
                     onClick={() => go(`/kortingscode/${cat.slug}`)}
-                    className="rounded-lg px-3 py-1.5 text-left text-[13px] text-white/85 hover:bg-white/10 hover:text-white"
+                    className="min-h-[40px] rounded-lg px-3 py-1.5 text-left text-[13px] text-white/85 hover:bg-white/10 hover:text-white truncate"
                   >
                     {cat.name}
                   </button>
@@ -492,6 +515,15 @@ export function GutscheineLayout({
                 <li>
                   <button
                     type="button"
+                    onClick={() => go('/kortingscode/speciale-aanbiedingen')}
+                    className="hover:text-[#FF6600] transition-colors text-left"
+                  >
+                    Speciale aanbiedingen
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
                     onClick={() => go('/kortingscode/deals')}
                     className="hover:text-[#FF6600] transition-colors text-left"
                   >
@@ -501,10 +533,19 @@ export function GutscheineLayout({
                 <li>
                   <button
                     type="button"
-                    onClick={() => go('/kortingscode/merken')}
+                    onClick={() => go('/kortingscode/bedrijven')}
                     className="hover:text-[#FF6600] transition-colors text-left"
                   >
-                    Merken A–Z
+                    Bedrijven A–Z
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => go('/kortingscode/categorieen')}
+                    className="hover:text-[#FF6600] transition-colors text-left"
+                  >
+                    Alle categorieën
                   </button>
                 </li>
                 <li>

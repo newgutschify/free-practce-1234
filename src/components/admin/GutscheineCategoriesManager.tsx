@@ -1,5 +1,5 @@
-import { FormEvent, useState } from 'react';
-import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
+import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { apiRequest, slugifyNl } from '../../lib/api';
 
 export interface AdminCpnCategory {
@@ -33,6 +33,15 @@ export function GutscheineCategoriesManager({
   const [metaDesc, setMetaDesc] = useState('');
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
+  const [search, setSearch] = useState('');
+
+  const filteredCategories = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q),
+    );
+  }, [categories, search]);
 
   const openNew = () => {
     setEditing(null);
@@ -115,12 +124,33 @@ export function GutscheineCategoriesManager({
             Coupon Categories (cpn_categories)
           </h1>
           <p className="mt-1 text-[14px] text-slate-600">
-            Geneste categorieën voor <code className="font-mono text-[12px]">/gutscheine/category/[slug]</code>.
+            Beheer categorieën voor <code className="font-mono text-[12px]">/kortingscode/[slug]</code> en de overzichtspagina <code className="font-mono text-[12px]">/kortingscode/categorieen</code>.
           </p>
         </div>
-        <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6600] px-4 py-2 text-[13.5px] font-bold text-white hover:bg-[#E55B00]">
+        <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6600] px-4 py-2 text-[13.5px] font-bold text-white hover:bg-[#E55B00] shrink-0">
           <Plus className="h-4 w-4" /> Nieuwe categorie
         </button>
+      </div>
+
+      <div className="flex items-center gap-2.5 h-11 max-w-md rounded-xl border border-[#E2E8F0] bg-white px-3.5 shadow-xs focus-within:border-[#0A3761]">
+        <Search className="h-4 w-4 text-slate-400 shrink-0" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Zoek categorie op naam of slug..."
+          className="w-full bg-transparent text-[14px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none"
+        />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch('')}
+            className="text-slate-400 hover:text-slate-700"
+            aria-label="Zoekopdracht wissen"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {formOpen && (
@@ -180,12 +210,18 @@ export function GutscheineCategoriesManager({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {categories.map((c) => {
+            {filteredCategories.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
+                  Geen categorieën gevonden.
+                </td>
+              </tr>
+            ) : filteredCategories.map((c) => {
               const parent = c.parent_id ? categories.find((p) => p.id === c.parent_id) : null;
               return (
                 <tr key={c.id}>
                   <td className="px-4 py-3 font-bold text-[#0A3761]">{c.parent_id ? `↳ ${c.name}` : c.name}</td>
-                  <td className="px-4 py-3 font-mono text-[12.5px] text-slate-600">/gutscheine/category/{c.slug}</td>
+                  <td className="px-4 py-3 font-mono text-[12.5px] text-slate-600">/kortingscode/{c.slug}</td>
                   <td className="px-4 py-3 text-slate-500">{parent?.name ?? '—'}</td>
                   <td className="px-4 py-3 text-right space-x-1.5">
                     <button type="button" onClick={() => openEdit(c)} className="rounded border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50" aria-label="Bewerk"><Pencil className="h-3.5 w-3.5" /></button>

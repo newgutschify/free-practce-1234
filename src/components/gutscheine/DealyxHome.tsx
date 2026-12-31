@@ -662,6 +662,14 @@ export function DealyxHome({
           <h2 className="text-[21px] sm:text-[25px] font-extrabold text-[#0A3761] tracking-tight">
             Populaire categorieën
           </h2>
+          <button
+            type="button"
+            onClick={() => onNavigate('/kortingscode/categorieen')}
+            className="inline-flex items-center gap-1 text-[13.5px] font-bold text-[#FF6600] hover:underline whitespace-nowrap"
+          >
+            <span>Alle categorieën</span>
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 sm:gap-3.5">
@@ -993,10 +1001,10 @@ export function DealyxHome({
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('/kortingscode/merken')}
+            onClick={() => onNavigate('/kortingscode/bedrijven')}
             className="inline-flex items-center gap-1 text-[13.5px] font-bold text-[#FF6600] hover:underline whitespace-nowrap"
           >
-            <span>Alle merken</span>
+            <span>Alle bedrijven</span>
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>

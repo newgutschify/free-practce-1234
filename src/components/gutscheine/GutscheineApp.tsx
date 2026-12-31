@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Calendar,
-  Check,
-  ExternalLink,
-  Tag,
-} from 'lucide-react';
+import { ArrowLeft, Search, Tag, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { SafeRichText } from '../SafeRichText';
+import { BedrijvenPage } from './BedrijvenPage';
+import { formatDutchDate } from './brandStyles';
 import { BrandStorePage } from './BrandStorePage';
-import { formatDutchDate, formatDutchExpiry, getBrandWordmarkClass } from './brandStyles';
+import { CategorieenPage } from './CategorieenPage';
+import { CategoryDetailPage } from './CategoryDetailPage';
 import { DealyxHome } from './DealyxHome';
+import { DealTicketRow } from './DealTicketRow';
 import { GutscheineDealModal } from './GutscheineDealModal';
 import { GutscheineLayout } from './GutscheineLayout';
+import { SpecialeAanbiedingenPage } from './SpecialeAanbiedingenPage';
 import type {
   GutscheinBlogPost,
   GutscheinBrand,
@@ -28,99 +26,6 @@ interface GutscheineAppProps {
   onNavigate: (path: string) => void;
 }
 
-function HorizontalDealRow({
-  deal,
-  onSelect,
-  onBrandClick,
-}: {
-  deal: GutscheinDeal;
-  onSelect: (deal: GutscheinDeal) => void;
-  onBrandClick: (slug: string) => void;
-}) {
-  const isCode = deal.deal_type === 'code' && Boolean(deal.code);
-  const codeTail = deal.code ? deal.code.slice(-3) : 'NL';
-
-  return (
-    <article className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5 transition-all hover:border-[#FF6600]/60 hover:shadow-md">
-      <button
-        type="button"
-        onClick={() => onBrandClick(deal.brand_slug)}
-        className={`sm:w-[144px] shrink-0 rounded-xl border px-3 py-4 text-center transition-colors ${
-          isCode
-            ? 'bg-[#FFF4EC] border-[#FF6600]/25 hover:bg-[#FFEAD8]'
-            : 'bg-[#F0F4F8] border-[#CBD5E1]/70 hover:bg-[#E2EBF5]'
-        }`}
-      >
-        <div
-          className={`text-[22px] font-extrabold leading-tight tabular-nums ${
-            isCode ? 'text-[#C2410C]' : 'text-[#0A3761]'
-          }`}
-        >
-          {deal.discount_badge}
-        </div>
-        <div className="mt-1 text-[12px] font-bold text-[#0A3761] truncate">
-          {deal.brand_name}
-        </div>
-      </button>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]">
-          <span
-            className={`rounded px-2 py-0.5 text-[11px] font-extrabold text-white ${
-              isCode ? 'bg-[#0A3761]' : 'bg-[#047857]'
-            }`}
-          >
-            {isCode ? 'Code' : 'Deal'}
-          </span>
-          {deal.verified_at && (
-            <span className="inline-flex items-center gap-1 font-bold text-[#047857]">
-              <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> Geverifieerd
-            </span>
-          )}
-          {deal.min_spend_eur !== null && (
-            <span className="text-slate-500 tabular-nums">
-              Vanaf €{deal.min_spend_eur},-
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1 text-slate-500">
-            <Calendar className="h-3 w-3" /> {formatDutchExpiry(deal.expires_at)}
-          </span>
-        </div>
-        <h3 className="mt-2 text-[17px] font-extrabold text-[#0A3761] leading-snug">
-          {deal.title}
-        </h3>
-        <p className="mt-1 text-[13.5px] text-slate-600 line-clamp-2">{deal.description}</p>
-      </div>
-
-      <div className="sm:w-[192px] shrink-0">
-        {isCode ? (
-          <button
-            type="button"
-            onClick={() => onSelect(deal)}
-            className="group flex h-[44px] w-full items-stretch overflow-hidden rounded-lg border border-dashed border-[#0A3761]/40 bg-white transition-all hover:border-[#FF6600]"
-          >
-            <span className="flex flex-1 items-center justify-center bg-[#FF6600] px-3 text-[13.5px] font-extrabold text-white group-hover:bg-[#E55B00] transition-colors whitespace-nowrap rounded-l-[7px]">
-              Toon code
-            </span>
-            <span className="flex w-[54px] shrink-0 items-center justify-center bg-[#F8FAFC] px-1.5 font-mono text-[12px] font-bold text-[#0A3761] tracking-wider">
-              {codeTail}
-            </span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => onSelect(deal)}
-            className="flex h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0A3761] px-4 text-[13.5px] font-extrabold text-white hover:bg-[#11497D] transition-colors whitespace-nowrap"
-          >
-            <span>Bekijk deal</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
-    </article>
-  );
-}
-
 export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
   const [brands, setBrands] = useState<GutscheinBrand[]>([]);
   const [categories, setCategories] = useState<GutscheinCategory[]>([]);
@@ -132,7 +37,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDeal, setSelectedDeal] = useState<GutscheinDeal | null>(null);
-  const [letterFilter, setLetterFilter] = useState<string>('ALL');
+  const [dealCategoryFilter, setDealCategoryFilter] = useState<string>('ALL');
   const [dealTypeFilter, setDealTypeFilter] = useState<'all' | 'code' | 'deal'>('all');
 
   const loadData = useCallback(async () => {
@@ -166,7 +71,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
     if (pathname.startsWith('/gutscheine/brands/')) {
       return `/kortingscode/${pathname.slice('/gutscheine/brands/'.length)}`;
     }
-    if (pathname === '/gutscheine/brands') return '/kortingscode/merken';
+    if (pathname === '/gutscheine/brands') return '/kortingscode/bedrijven';
     if (pathname.startsWith('/gutscheine/category/')) {
       return `/kortingscode/${pathname.slice('/gutscheine/category/'.length)}`;
     }
@@ -187,16 +92,21 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
     }
   }, [pathname, normalizedPath]);
 
-  // Clean Dutch slug routing under /kortingscode (NO "winkels" word in slugs!)
+  // Clean Dutch slug routing under /kortingscode
   const isHomepage = normalizedPath === '/kortingscode' || normalizedPath === '/kortingscode/';
   const isDealsDirectory = normalizedPath === '/kortingscode/deals';
-  const isBrandsDirectory = normalizedPath === '/kortingscode/merken';
+  const isBrandsDirectory =
+    normalizedPath === '/kortingscode/bedrijven' || normalizedPath === '/kortingscode/merken';
+  const isSpecialOffersDirectory = normalizedPath === '/kortingscode/speciale-aanbiedingen';
+  const isCategoriesDirectory = normalizedPath === '/kortingscode/categorieen';
   const isBlogDirectory = normalizedPath === '/kortingscode/bespaartips';
   const blogDetailMatch = normalizedPath.match(/^\/kortingscode\/bespaartips\/([^/]+)$/);
   const singleSlugMatch =
     !isHomepage &&
     !isDealsDirectory &&
     !isBrandsDirectory &&
+    !isSpecialOffersDirectory &&
+    !isCategoriesDirectory &&
     !isBlogDirectory &&
     !blogDetailMatch
       ? normalizedPath.match(/^\/kortingscode\/([^/]+)$/)
@@ -213,7 +123,20 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
     ? blogPosts.find((p) => p.slug === blogDetailMatch[1])
     : null;
 
-  // Independent Dutch SEO metadata for Dealyx
+  const bedrijvenSeoPage = useMemo(
+    () => pages.find((p) => p.slug === 'bedrijven') ?? null,
+    [pages],
+  );
+  const specialOffersSeoPage = useMemo(
+    () => pages.find((p) => p.slug === 'speciale-aanbiedingen') ?? null,
+    [pages],
+  );
+  const categorieenSeoPage = useMemo(
+    () => pages.find((p) => p.slug === 'categorieen') ?? null,
+    [pages],
+  );
+
+  // Independent Dutch SEO metadata + CollectionPage JSON-LD for Dealyx
   useEffect(() => {
     let title = 'Dealyx – Kortingscodes & Deals voor Wonen & Tuin in Nederland';
     let desc =
@@ -228,7 +151,15 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
       title = activeBlogPost.meta_title || `${activeBlogPost.title} | Dealyx Bespaartips`;
       desc = activeBlogPost.meta_description || activeBlogPost.excerpt;
     } else if (isBrandsDirectory) {
-      title = 'Alle merken & winkels A–Z | Dealyx';
+      title = bedrijvenSeoPage?.meta_title || 'Alle bedrijven & winkels A–Z | Dealyx';
+      desc = bedrijvenSeoPage?.meta_description || desc;
+    } else if (isSpecialOffersDirectory) {
+      title =
+        specialOffersSeoPage?.meta_title || 'Speciale aanbiedingen & seizoensdeals | Dealyx';
+      desc = specialOffersSeoPage?.meta_description || desc;
+    } else if (isCategoriesDirectory) {
+      title = categorieenSeoPage?.meta_title || 'Alle categorieën met kortingscodes | Dealyx';
+      desc = categorieenSeoPage?.meta_description || desc;
     } else if (isDealsDirectory) {
       title = 'Alle kortingscodes & deals | Dealyx';
     } else if (isBlogDirectory) {
@@ -240,14 +171,44 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
     document.title = title;
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute('content', desc);
+
+    const scriptId = 'dealyx-collection-jsonld';
+    const existing = document.getElementById(scriptId);
+    if (existing) existing.remove();
+    const script = document.createElement('script');
+    script.id = scriptId;
+    script.type = 'application/ld+json';
+    script.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: title,
+      description: desc,
+      url: `${window.location.origin}${normalizedPath}`,
+      inLanguage: 'nl-NL',
+      publisher: {
+        '@type': 'Organization',
+        name: 'Dealyx',
+        url: window.location.origin,
+      },
+    });
+    document.head.appendChild(script);
+    return () => {
+      script.remove();
+    };
   }, [
     activeBrand,
     activeCategory,
     activeBlogPost,
     isBrandsDirectory,
+    isSpecialOffersDirectory,
+    isCategoriesDirectory,
     isDealsDirectory,
     isBlogDirectory,
     activePage,
+    bedrijvenSeoPage,
+    specialOffersSeoPage,
+    categorieenSeoPage,
+    normalizedPath,
   ]);
 
   const handleVote = async (dealId: string, worked: boolean) => {
@@ -285,6 +246,9 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
     const q = searchQuery.trim().toLowerCase();
     return deals.filter((d) => {
       if (dealTypeFilter !== 'all' && d.deal_type !== dealTypeFilter) return false;
+      if (dealCategoryFilter !== 'ALL' && !d.category_ids.includes(dealCategoryFilter)) {
+        return false;
+      }
       if (!q) return true;
       return (
         d.title.toLowerCase().includes(q) ||
@@ -294,13 +258,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
         d.categories.some((c) => c.name.toLowerCase().includes(q))
       );
     });
-  }, [deals, searchQuery, dealTypeFilter]);
-
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-  const filteredBrands = useMemo(() => {
-    if (letterFilter === 'ALL') return brands;
-    return brands.filter((b) => b.name.toUpperCase().startsWith(letterFilter));
-  }, [brands, letterFilter]);
+  }, [deals, searchQuery, dealTypeFilter, dealCategoryFilter]);
 
   return (
     <GutscheineLayout
@@ -323,51 +281,44 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
         <BrandStorePage
           brand={activeBrand}
           deals={deals.filter((d) => d.brand_id === activeBrand.id)}
-          onBack={() => onNavigate('/kortingscode/merken')}
+          onBack={() => onNavigate('/kortingscode/bedrijven')}
           onSelectDeal={setSelectedDeal}
           onVote={handleVote}
         />
       ) : activeCategory ? (
-        /* CATEGORY PAGE: /kortingscode/[category-slug] */
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 py-10">
-          <button
-            type="button"
-            onClick={() => onNavigate('/kortingscode')}
-            className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#0A3761] hover:text-[#FF6600] mb-5"
-          >
-            <ArrowLeft className="h-4 w-4" /> Terug naar Dealyx
-          </button>
-
-          <h1 className="text-[28px] sm:text-[32px] font-extrabold text-[#0A3761]">
-            {activeCategory.name} kortingscodes
-          </h1>
-          <p className="mt-1.5 text-[15px] text-slate-600">{activeCategory.description}</p>
-
-          <div className="mt-7 space-y-4">
-            {deals.filter((d) => d.category_ids.includes(activeCategory.id)).length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
-                Momenteel zijn er geen actieve kortingscodes in deze categorie.
-              </div>
-            ) : (
-              deals
-                .filter((d) => d.category_ids.includes(activeCategory.id))
-                .map((deal) => (
-                  <HorizontalDealRow
-                    key={deal.id}
-                    deal={deal}
-                    onSelect={setSelectedDeal}
-                    onBrandClick={(slug) => onNavigate(`/kortingscode/${slug}`)}
-                  />
-                ))
-            )}
-          </div>
-        </div>
+        /* CATEGORY DETAIL PAGE: /kortingscode/[category-slug] */
+        <CategoryDetailPage
+          category={activeCategory}
+          deals={deals.filter((d) => d.category_ids.includes(activeCategory.id))}
+          brands={brands}
+          otherCategories={categories.filter((c) => c.id !== activeCategory.id)}
+          onNavigate={onNavigate}
+          onSelectDeal={setSelectedDeal}
+        />
+      ) : isCategoriesDirectory ? (
+        /* CATEGORIES HUB: /kortingscode/categorieen */
+        <CategorieenPage
+          categories={categories}
+          deals={deals}
+          seoPage={categorieenSeoPage}
+          onNavigate={onNavigate}
+        />
+      ) : isSpecialOffersDirectory ? (
+        /* SEASONAL SPECIAL OFFERS HUB: /kortingscode/speciale-aanbiedingen */
+        <SpecialeAanbiedingenPage
+          deals={deals}
+          categories={categories}
+          sponsoredOffers={sponsoredOffers}
+          seoPage={specialOffersSeoPage}
+          onNavigate={onNavigate}
+          onSelectDeal={setSelectedDeal}
+        />
       ) : isDealsDirectory ? (
         /* ALL DEALS DIRECTORY: /kortingscode/deals */
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 py-10">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 py-8 sm:py-10 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <h1 className="text-[28px] sm:text-[32px] font-extrabold text-[#0A3761]">
+              <h1 className="text-[28px] sm:text-[34px] font-extrabold text-[#0A3761] tracking-tight">
                 {searchQuery.trim()
                   ? `Resultaten voor “${searchQuery.trim()}”`
                   : 'Alle kortingscodes & deals'}
@@ -378,7 +329,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
                 direct beschikbaar.
               </p>
             </div>
-            <div className="flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white p-1 self-start">
+            <div className="flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white p-1 self-start">
               {(
                 [
                   { id: 'all', label: 'Alles' },
@@ -390,7 +341,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
                   key={tab.id}
                   type="button"
                   onClick={() => setDealTypeFilter(tab.id)}
-                  className={`rounded-md px-3.5 py-1.5 text-[13px] font-bold transition-colors whitespace-nowrap ${
+                  className={`min-h-[38px] rounded-lg px-3.5 text-[13px] font-bold transition-colors whitespace-nowrap ${
                     dealTypeFilter === tab.id
                       ? 'bg-[#0A3761] text-white'
                       : 'text-slate-600 hover:text-[#0A3761]'
@@ -402,14 +353,67 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
             </div>
           </div>
 
-          <div className="mt-7 space-y-4">
+          {/* Inline search + category filter inside Deals section */}
+          <div className="flex flex-col md:flex-row gap-3">
+            <div className="flex h-[46px] flex-1 max-w-[480px] items-center rounded-xl border border-[#E2E8F0] bg-white px-3 shadow-xs focus-within:border-[#0A3761]">
+              <Search className="h-4.5 w-4.5 text-slate-400 shrink-0" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Zoek kortingscode, winkel of categorie..."
+                aria-label="Zoek in alle kortingscodes en deals"
+                className="w-full bg-transparent px-2.5 text-[14px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none min-w-0"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-slate-400 hover:text-slate-700"
+                  aria-label="Zoekopdracht wissen"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={dealCategoryFilter}
+              onChange={(e) => setDealCategoryFilter(e.target.value)}
+              aria-label="Filter deals op categorie"
+              className="h-[46px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-[14px] font-semibold text-[#0A3761] focus:border-[#0A3761] focus:outline-none md:w-[240px]"
+            >
+              <option value="ALL">Alle categorieën</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            {(searchQuery.trim() || dealCategoryFilter !== 'ALL' || dealTypeFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDealCategoryFilter('ALL');
+                  setDealTypeFilter('all');
+                }}
+                className="min-h-[46px] px-4 text-[13.5px] font-bold text-[#FF6600] hover:underline self-start md:self-auto whitespace-nowrap"
+              >
+                Filters wissen
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
             {filteredDeals.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-slate-500">
+              <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-slate-500">
                 Geen passende kortingscodes gevonden.
               </div>
             ) : (
               filteredDeals.map((deal) => (
-                <HorizontalDealRow
+                <DealTicketRow
                   key={deal.id}
                   deal={deal}
                   onSelect={setSelectedDeal}
@@ -420,70 +424,14 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
           </div>
         </div>
       ) : isBrandsDirectory ? (
-        /* MERKEN A-Z DIRECTORY: /kortingscode/merken */
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 py-10">
-          <h1 className="text-[28px] sm:text-[32px] font-extrabold text-[#0A3761]">
-            Alle merken &amp; winkels A–Z
-          </h1>
-          <p className="mt-1 text-[14.5px] text-slate-600">
-            Kies jouw favoriete Wonen &amp; Tuin winkel en bekijk alle geverifieerde codes.
-          </p>
-
-          <div className="mt-6 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setLetterFilter('ALL')}
-              className={`rounded-md px-3 py-1.5 text-[12.5px] font-bold ${
-                letterFilter === 'ALL'
-                  ? 'bg-[#0A3761] text-white'
-                  : 'bg-white border border-[#E2E8F0] text-slate-700 hover:border-[#FF6600]'
-              }`}
-            >
-              Alle
-            </button>
-            {alphabet.map((letter) => (
-              <button
-                key={letter}
-                type="button"
-                onClick={() => setLetterFilter(letter)}
-                className={`rounded-md px-2.5 py-1.5 text-[12.5px] font-bold ${
-                  letterFilter === letter
-                    ? 'bg-[#0A3761] text-white'
-                    : 'bg-white border border-[#E2E8F0] text-slate-700 hover:border-[#FF6600]'
-                }`}
-              >
-                {letter}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredBrands.map((brand) => (
-              <button
-                key={brand.id}
-                type="button"
-                onClick={() => onNavigate(`/kortingscode/${brand.slug}`)}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 text-left hover:border-[#FF6600] hover:shadow-sm transition-all"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-11 w-[82px] rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center px-2 shrink-0">
-                    <span className={`text-[13px] truncate ${getBrandWordmarkClass(brand.slug)}`}>
-                      {brand.name}
-                    </span>
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-bold text-[#0A3761] truncate">{brand.name}</div>
-                    <div className="text-[12px] text-[#047857] font-semibold tabular-nums">
-                      {brand.active_deal_count ?? 0}{' '}
-                      {(brand.active_deal_count ?? 0) === 1 ? 'actie' : 'acties'}
-                    </div>
-                  </div>
-                </div>
-                <ArrowRight className="h-4 w-4 text-slate-400 shrink-0" />
-              </button>
-            ))}
-          </div>
-        </div>
+        /* BEDRIJVEN / MERKEN A-Z HUB: /kortingscode/bedrijven & /kortingscode/merken */
+        <BedrijvenPage
+          brands={brands}
+          categories={categories}
+          deals={deals}
+          seoPage={bedrijvenSeoPage}
+          onNavigate={onNavigate}
+        />
       ) : activeBlogPost ? (
         /* BLOG DETAIL: /kortingscode/bespaartips/[slug] */
         <div className="mx-auto max-w-[820px] px-4 sm:px-6 py-10">

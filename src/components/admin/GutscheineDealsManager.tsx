@@ -1,5 +1,5 @@
-import { FormEvent, useState } from 'react';
-import { Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
+import { Pencil, Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import type { AdminCpnBrand } from './GutscheineBrandsManager';
 import type { AdminCpnCategory } from './GutscheineCategoriesManager';
@@ -56,6 +56,22 @@ export function GutscheineDealsManager({
   const [isFeatured, setIsFeatured] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [priority, setPriority] = useState(10);
+  const [search, setSearch] = useState('');
+  const [filterBrandId, setFilterBrandId] = useState('ALL');
+
+  const filteredDeals = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return deals.filter((d) => {
+      if (filterBrandId !== 'ALL' && d.brand_id !== filterBrandId) return false;
+      if (!q) return true;
+      return (
+        d.title.toLowerCase().includes(q) ||
+        d.brand_name.toLowerCase().includes(q) ||
+        d.discount_badge.toLowerCase().includes(q) ||
+        (d.code ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [deals, search, filterBrandId]);
 
   const openNew = () => {
     setEditing(null);
@@ -163,9 +179,43 @@ export function GutscheineDealsManager({
             Beheer codes, directe deals, exclusiviteit, verificatiestatus en prioriteit.
           </p>
         </div>
-        <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6600] px-4 py-2 text-[13.5px] font-bold text-white hover:bg-[#E55B00]">
+        <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6600] px-4 py-2 text-[13.5px] font-bold text-white hover:bg-[#E55B00] shrink-0">
           <Plus className="h-4 w-4" /> Nieuwe deal
         </button>
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex items-center gap-2.5 h-11 flex-1 max-w-md rounded-xl border border-[#E2E8F0] bg-white px-3.5 shadow-xs focus-within:border-[#0A3761]">
+          <Search className="h-4 w-4 text-slate-400 shrink-0" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Zoek deal, winkel of kortingscode..."
+            className="w-full bg-transparent text-[14px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="text-slate-400 hover:text-slate-700"
+              aria-label="Zoekopdracht wissen"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+        <select
+          value={filterBrandId}
+          onChange={(e) => setFilterBrandId(e.target.value)}
+          aria-label="Filter deals op winkel"
+          className="h-11 rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-[13.5px] font-semibold text-[#0A3761] focus:border-[#0A3761] focus:outline-none sm:w-[210px]"
+        >
+          <option value="ALL">Alle winkels</option>
+          {brands.map((b) => (
+            <option key={b.id} value={b.id}>{b.name}</option>
+          ))}
+        </select>
       </div>
 
       {formOpen && (
@@ -275,23 +325,29 @@ export function GutscheineDealsManager({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {deals.map((d) => (
+            {filteredDeals.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                  Geen deals of kortingscodes gevonden.
+                </td>
+              </tr>
+            ) : filteredDeals.map((d) => (
               <tr key={d.id}>
                 <td className="px-4 py-3">
                   <div className="text-[11.5px] font-bold text-[#C2410C]">{d.brand_name} · {d.discount_badge}</div>
                   <div className="font-bold text-[#0A3761]">{d.title}</div>
                 </td>
                 <td className="px-4 py-3 font-mono text-[12.5px]">
-                  {d.deal_type === 'code' && d.code ? d.code : 'Direct deal'}
+                  {d.deal_type === 'code' && d.code ? d.code : 'Directe deal'}
                 </td>
                 <td className="px-4 py-3 tabular-nums">{d.click_count}</td>
                 <td className="px-4 py-3">
                   {d.verified_at ? (
                     <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#047857]">
-                      <ShieldCheck className="h-3.5 w-3.5" /> Geprüft
+                      <ShieldCheck className="h-3.5 w-3.5" /> Geverifieerd
                     </span>
                   ) : (
-                    <span className="text-[12px] text-slate-400">Ongeprüft</span>
+                    <span className="text-[12px] text-slate-400">Niet gecontroleerd</span>
                   )}
                 </td>
                 <td className="px-4 py-3 text-right space-x-1.5">

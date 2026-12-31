@@ -419,9 +419,19 @@ async function startServer() {
     const urls: { loc: string; lastmod?: string; priority?: string }[] = [
       { loc: `${base}/kortingscode`, priority: '1.0' },
       { loc: `${base}/kortingscode/deals`, priority: '0.9' },
-      { loc: `${base}/kortingscode/merken`, priority: '0.8' },
+      { loc: `${base}/kortingscode/bedrijven`, priority: '0.9' },
+      { loc: `${base}/kortingscode/speciale-aanbiedingen`, priority: '0.9' },
+      { loc: `${base}/kortingscode/categorieen`, priority: '0.9' },
       { loc: `${base}/kortingscode/bespaartips`, priority: '0.8' },
     ];
+    const hubSlugs = new Set([
+      'bedrijven',
+      'merken',
+      'speciale-aanbiedingen',
+      'categorieen',
+      'deals',
+      'bespaartips',
+    ]);
     for (const brand of db.cpn_brands.filter((b) => b.is_active)) {
       urls.push({
         loc: `${base}/kortingscode/${brand.slug}`,
@@ -442,7 +452,7 @@ async function startServer() {
         priority: '0.7',
       });
     }
-    for (const page of db.cpn_pages.filter((p) => p.is_published)) {
+    for (const page of db.cpn_pages.filter((p) => p.is_published && !hubSlugs.has(p.slug))) {
       urls.push({
         loc: `${base}/kortingscode/${page.slug}`,
         lastmod: page.updated_at,
@@ -1751,10 +1761,10 @@ async function startServer() {
     page.is_published = parsed.data.is_published;
     page.updated_at = new Date().toISOString();
     if (oldSlug !== page.slug) {
-      recordPathRedirect(db, 'coupons', `/gutscheine/${oldSlug}`, `/gutscheine/${page.slug}`);
+      recordPathRedirect(db, 'coupons', `/kortingscode/${oldSlug}`, `/kortingscode/${page.slug}`);
     }
     saveDb(db);
-    res.json({ page, redirectedFrom: oldSlug !== page.slug ? `/gutscheine/${oldSlug}` : null });
+    res.json({ page, redirectedFrom: oldSlug !== page.slug ? `/kortingscode/${oldSlug}` : null });
   });
 
   app.delete('/api/admin/gutscheine/pages/:id', requireAdmin, (req, res) => {

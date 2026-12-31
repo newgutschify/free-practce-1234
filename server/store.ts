@@ -1255,6 +1255,42 @@ function createInitialSeed(): DualDatabaseSchema {
         is_published: true,
         updated_at: daysAgoIso(10),
       },
+      {
+        id: 'cpn-page-bedrijven',
+        title: 'Alle bedrijven & winkels',
+        slug: 'bedrijven',
+        content_mdx_or_html:
+          '## Besparen bij betrouwbare Nederlandse webshops\n\nOp Dealyx bundelen wij actuele kortingscodes, vouchercodes en directe aanbiedingen van bekende Nederlandse woon-, tuin- en kluswinkels. Met het alfabetische **A–Z overzicht** en de zoekbalk vind je binnen enkele seconden jouw favoriete winkel.\n\n### Hoe controleren wij aangesloten bedrijven?\n- Elke winkelpagina toont alleen gecontroleerde en actuele kortingen.\n- We vermelden duidelijke voorwaarden zoals minimale bestelwaarde en geldigheidsdatum.\n- Alle deals en kortingscodes op Dealyx.nl zijn 100% gratis te gebruiken.',
+        meta_title: 'Alle bedrijven & winkels A–Z | Kortingscodes op Dealyx',
+        meta_description:
+          'Ontdek alle aangesloten Nederlandse winkels en merken van A tot Z. Vergelijk actieve kortingscodes, deals en bespaar direct op Wonen & Tuin.',
+        is_published: true,
+        updated_at: daysAgoIso(2),
+      },
+      {
+        id: 'cpn-page-speciale-aanbiedingen',
+        title: 'Speciale aanbiedingen',
+        slug: 'speciale-aanbiedingen',
+        content_mdx_or_html:
+          '## Seizoensacties en tijdelijke topdeals\n\nElk seizoen biedt nieuwe kansen om slim te besparen: van voorjaarsacties op loungesets en tuinverlichting tot scherpe aanbiedingen op gereedschap, barbecues en interieur. Op deze pagina verzamelt de redactie van **Dealyx** de beste tijdelijke deals van verschillende topmerken.\n\n### Tips voor seizoensvoordeel\n- Combineer een directe webshopkorting met een geverifieerde kortingscode.\n- Filter eenvoudig op categorie of exclusieve codes voor het snelste resultaat.\n- Controleer altijd de afloopdatum zodat je geen populaire actie mist.',
+        meta_title: 'Speciale aanbiedingen & seizoensdeals | Dealyx',
+        meta_description:
+          'Bekijk de heetste seizoensaanbiedingen en tijdelijke topdeals bij Nederlandse webshops. Filter op categorie en pak direct het hoogste voordeel.',
+        is_published: true,
+        updated_at: daysAgoIso(2),
+      },
+      {
+        id: 'cpn-page-categorieen',
+        title: 'Alle categorieën',
+        slug: 'categorieen',
+        content_mdx_or_html:
+          '## Kortingscodes overzichtelijk per categorie\n\nOf je nu je tuin opnieuw inricht, aan het klussen bent of op zoek bent naar slimme energiebesparende oplossingen: per categorie zie je direct welke winkels de hoogste korting bieden. Klik op een categorie om alle bijbehorende kortingscodes en deals te bekijken.\n\n### Waarom zoeken per categorie?\n- Vergelijk aanbiedingen van meerdere winkels in één duidelijk overzicht.\n- Ontdek snel nieuwe alternatieve shops met scherpe acties.\n- Ideaal tijdens verhuizing, verbouwing of seizoenswissels.',
+        meta_title: 'Alle categorieën met kortingscodes | Dealyx',
+        meta_description:
+          'Blader door alle Wonen & Tuin categorieën op Dealyx.nl. Vind per categorie direct geverifieerde kortingscodes en actuele aanbiedingen.',
+        is_published: true,
+        updated_at: daysAgoIso(2),
+      },
     ],
     cpn_import_jobs: [],
   };
@@ -1285,7 +1321,60 @@ export function loadDb(): DualDatabaseSchema {
       parsed.cpn_sponsored_offers = parsed.cpn_sponsored_offers ?? [];
       parsed.cpn_blog_posts = parsed.cpn_blog_posts ?? [];
       parsed.cpn_newsletter_subscribers = parsed.cpn_newsletter_subscribers ?? [];
+      parsed.cpn_pages = parsed.cpn_pages ?? [];
+      const requiredHubPages = [
+        {
+          id: 'cpn-page-bedrijven',
+          title: 'Alle bedrijven & winkels',
+          slug: 'bedrijven',
+          content_mdx_or_html:
+            '## Besparen bij betrouwbare Nederlandse webshops\n\nOp Dealyx bundelen wij actuele kortingscodes, vouchercodes en directe aanbiedingen van bekende Nederlandse woon-, tuin- en kluswinkels. Met het alfabetische **A–Z overzicht** en de zoekbalk vind je binnen enkele seconden jouw favoriete winkel.\n\n### Hoe controleren wij aangesloten bedrijven?\n- Elke winkelpagina toont alleen gecontroleerde en actuele kortingen.\n- We vermelden duidelijke voorwaarden zoals minimale bestelwaarde en geldigheidsdatum.\n- Alle deals en kortingscodes op Dealyx.nl zijn 100% gratis te gebruiken.',
+          meta_title: 'Alle bedrijven & winkels A–Z | Kortingscodes op Dealyx',
+          meta_description:
+            'Ontdek alle aangesloten Nederlandse winkels en merken van A tot Z. Vergelijk actieve kortingscodes, deals en bespaar direct op Wonen & Tuin.',
+          is_published: true,
+          updated_at: nowIso(),
+        },
+        {
+          id: 'cpn-page-speciale-aanbiedingen',
+          title: 'Speciale aanbiedingen',
+          slug: 'speciale-aanbiedingen',
+          content_mdx_or_html:
+            '## Seizoensacties en tijdelijke topdeals\n\nElk seizoen biedt nieuwe kansen om slim te besparen: van voorjaarsacties op loungesets en tuinverlichting tot scherpe aanbiedingen op gereedschap, barbecues en interieur. Op deze pagina verzamelt de redactie van **Dealyx** de beste tijdelijke deals van verschillende topmerken.\n\n### Tips voor seizoensvoordeel\n- Combineer een directe webshopkorting met een geverifieerde kortingscode.\n- Filter eenvoudig op categorie of exclusieve codes voor het snelste resultaat.\n- Controleer altijd de afloopdatum zodat je geen populaire actie mist.',
+          meta_title: 'Speciale aanbiedingen & seizoensdeals | Dealyx',
+          meta_description:
+            'Bekijk de heetste seizoensaanbiedingen en tijdelijke topdeals bij Nederlandse webshops. Filter op categorie en pak direct het hoogste voordeel.',
+          is_published: true,
+          updated_at: nowIso(),
+        },
+        {
+          id: 'cpn-page-categorieen',
+          title: 'Alle categorieën',
+          slug: 'categorieen',
+          content_mdx_or_html:
+            '## Kortingscodes overzichtelijk per categorie\n\nOf je nu je tuin opnieuw inricht, aan het klussen bent of op zoek bent naar slimme energiebesparende oplossingen: per categorie zie je direct welke winkels de hoogste korting bieden. Klik op een categorie om alle bijbehorende kortingscodes en deals te bekijken.\n\n### Waarom zoeken per categorie?\n- Vergelijk aanbiedingen van meerdere winkels in één duidelijk overzicht.\n- Ontdek snel nieuwe alternatieve shops met scherpe acties.\n- Ideaal tijdens verhuizing, verbouwing of seizoenswissels.',
+          meta_title: 'Alle categorieën met kortingscodes | Dealyx',
+          meta_description:
+            'Blader door alle Wonen & Tuin categorieën op Dealyx.nl. Vind per categorie direct geverifieerde kortingscodes en actuele aanbiedingen.',
+          is_published: true,
+          updated_at: nowIso(),
+        },
+      ];
+      let hubsAdded = false;
+      for (const hub of requiredHubPages) {
+        if (!parsed.cpn_pages.some((p) => p.slug === hub.slug)) {
+          parsed.cpn_pages.push(hub);
+          hubsAdded = true;
+        }
+      }
       cachedDb = parsed;
+      if (hubsAdded) {
+        try {
+          saveDb(parsed);
+        } catch {
+          // keep in memory even if filesystem is read-only
+        }
+      }
       return parsed;
     } catch (err) {
       console.error('Failed to read dual store file, recreating seed:', err);

@@ -33,6 +33,7 @@ import { GutscheineCategoriesManager, type AdminCpnCategory } from './Gutscheine
 import { GutscheineCsvImport } from './GutscheineCsvImport';
 import { GutscheineDealsManager, type AdminCpnDeal } from './GutscheineDealsManager';
 import { GutscheineOverview, type GutscheineDashboardData } from './GutscheineOverview';
+import { GutscheinePagesManager, type AdminCpnPage } from './GutscheinePagesManager';
 import {
   ProductsManager,
   type AdminMerchant,
@@ -57,6 +58,7 @@ type AdminTab =
   | 'cpn-brands'
   | 'cpn-categories'
   | 'cpn-deals'
+  | 'cpn-pages'
   | 'cpn-import'
   | 'cpn-redirects'
   | 'settings';
@@ -74,6 +76,7 @@ const TAB_TO_PATH: Record<AdminTab, string> = {
   'cpn-brands': '/admin/gutscheine/brands',
   'cpn-categories': '/admin/gutscheine/categories',
   'cpn-deals': '/admin/gutscheine/deals',
+  'cpn-pages': '/admin/gutscheine/pages',
   'cpn-import': '/admin/gutscheine/import',
   'cpn-redirects': '/admin/gutscheine/redirects',
   settings: '/admin/settings',
@@ -84,6 +87,7 @@ function pathToTab(pathname: string): AdminTab {
   if (pathname.startsWith('/admin/gutscheine/brands')) return 'cpn-brands';
   if (pathname.startsWith('/admin/gutscheine/categories')) return 'cpn-categories';
   if (pathname.startsWith('/admin/gutscheine/deals')) return 'cpn-deals';
+  if (pathname.startsWith('/admin/gutscheine/pages')) return 'cpn-pages';
   if (pathname.startsWith('/admin/gutscheine/import')) return 'cpn-import';
   if (pathname.startsWith('/admin/gutscheine/redirects')) return 'cpn-redirects';
   if (pathname.startsWith('/admin/gutscheine')) return 'cpn-overview';
@@ -113,6 +117,7 @@ const CPN_NAV: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'cpn-brands', label: 'Brands / Shops', icon: Store },
   { id: 'cpn-categories', label: 'Coupon Categorieën', icon: FolderTree },
   { id: 'cpn-deals', label: 'Deals & Codes', icon: Tag },
+  { id: 'cpn-pages', label: 'Statische pagina’s', icon: FileText },
   { id: 'cpn-import', label: 'Coupon CSV Import', icon: Upload },
   { id: 'cpn-redirects', label: 'SEO Redirects (308)', icon: Link2 },
 ];
@@ -150,6 +155,7 @@ export function AdminDashboard({
   const [cpnBrands, setCpnBrands] = useState<AdminCpnBrand[]>([]);
   const [cpnCategories, setCpnCategories] = useState<AdminCpnCategory[]>([]);
   const [cpnDeals, setCpnDeals] = useState<AdminCpnDeal[]>([]);
+  const [cpnPages, setCpnPages] = useState<AdminCpnPage[]>([]);
   const [cpnRedirects, setCpnRedirects] = useState<RedirectRule[]>([]);
 
   const selectTab = useCallback((tab: AdminTab) => {
@@ -176,6 +182,7 @@ export function AdminDashboard({
         cpnBrandRes,
         cpnCatRes,
         cpnDealRes,
+        cpnPageRes,
         cpnRedirRes,
       ] = await Promise.all([
         apiRequest<DashboardData>('/api/admin/comparison/dashboard'),
@@ -191,6 +198,7 @@ export function AdminDashboard({
         apiRequest<{ brands: AdminCpnBrand[] }>('/api/admin/gutscheine/brands'),
         apiRequest<{ categories: AdminCpnCategory[] }>('/api/admin/gutscheine/categories'),
         apiRequest<{ deals: AdminCpnDeal[] }>('/api/admin/gutscheine/deals'),
+        apiRequest<{ pages: AdminCpnPage[] }>('/api/admin/gutscheine/pages'),
         apiRequest<{ redirects: RedirectRule[] }>('/api/admin/redirects?module=coupons'),
       ]);
       setCmpDash(cmpDashRes);
@@ -207,6 +215,7 @@ export function AdminDashboard({
       setCpnBrands(cpnBrandRes.brands);
       setCpnCategories(cpnCatRes.categories);
       setCpnDeals(cpnDealRes.deals);
+      setCpnPages(cpnPageRes.pages);
       setCpnRedirects(cpnRedirRes.redirects);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Kon beheergegevens niet laden.');
@@ -464,6 +473,9 @@ export function AdminDashboard({
             onRefresh={refreshAll}
             onToast={onToast}
           />
+        )}
+        {activeTab === 'cpn-pages' && (
+          <GutscheinePagesManager pages={cpnPages} onRefresh={refreshAll} onToast={onToast} />
         )}
         {activeTab === 'cpn-import' && (
           <GutscheineCsvImport onRefresh={refreshAll} onToast={onToast} />
