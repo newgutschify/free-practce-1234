@@ -474,7 +474,22 @@ async function startServer() {
     const enrichedProducts = enrichComparisonProducts(db).filter((p) => p.status === 'published');
     const publishedCategories = [...db.cmp_categories]
       .filter((c) => c.is_active)
-      .sort((a, b) => a.sort_order - b.sort_order);
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((cat) => {
+        const childIds = db.cmp_categories
+          .filter((sub) => sub.parent_id === cat.id)
+          .map((sub) => sub.id);
+        const matchIds = new Set([cat.id, ...childIds]);
+        const product_count = enrichedProducts.filter(
+          (p) =>
+            matchIds.has(p.primary_category_id) ||
+            (p.category_ids ?? []).some((cid) => matchIds.has(cid)),
+        ).length;
+        return {
+          ...cat,
+          product_count,
+        };
+      });
 
     const publishedPages = db.cmp_cms_pages.filter((p) => p.is_published);
     const publishedBlogs = db.cmp_blog_posts
@@ -797,7 +812,25 @@ async function startServer() {
   // cmp_categories
   app.get('/api/admin/comparison/categories', requireAdmin, (_req, res) => {
     const db = loadDb();
-    res.json({ categories: [...db.cmp_categories].sort((a, b) => a.sort_order - b.sort_order) });
+    const categories = [...db.cmp_categories]
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((cat) => {
+        const childIds = db.cmp_categories
+          .filter((sub) => sub.parent_id === cat.id)
+          .map((sub) => sub.id);
+        const matchIds = new Set([cat.id, ...childIds]);
+        const product_count = db.cmp_products.filter(
+          (p) =>
+            matchIds.has(p.primary_category_id) ||
+            (p.category_ids ?? []).some((cid) => matchIds.has(cid)),
+        ).length;
+        return {
+          ...cat,
+          product_count,
+          subcategory_count: childIds.length,
+        };
+      });
+    res.json({ categories });
   });
 
   app.post('/api/admin/comparison/categories', requireAdmin, (req, res) => {

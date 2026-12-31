@@ -8,16 +8,23 @@ export type StoreId =
   | 'fonq'
   | 'leenbakker';
 
-export type CategoryId =
-  | 'all'
-  | 'tuinmeubelen'
-  | 'grasmaaiers'
-  | 'barbecues'
-  | 'wonen'
-  | 'verlichting'
-  | 'smarthome'
-  | 'keuken'
-  | 'klus';
+export type ParentCategorySlug = 'indoor' | 'outdoor' | 'dining-kitchen';
+
+export type CategoryId = 'all' | ParentCategorySlug | (string & {});
+
+export interface ComparisonCategory {
+  id: string;
+  name_nl: string;
+  slug: string;
+  parent_id: string | null;
+  description_nl: string;
+  icon_name: string;
+  meta_title?: string;
+  meta_description?: string;
+  sort_order: number;
+  is_active: boolean;
+  product_count?: number;
+}
 
 export interface StoreOffer {
   storeId: StoreId;
@@ -37,6 +44,8 @@ export interface Product {
   shortDesc: string;
   category: Exclude<CategoryId, 'all'>;
   categoryLabel: string;
+  primaryCategoryId?: string;
+  categoryIds?: string[];
   image: string;
   rating: number;
   reviewCount: number;

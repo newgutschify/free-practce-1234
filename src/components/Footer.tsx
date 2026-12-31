@@ -1,10 +1,11 @@
-import { CATEGORIES } from '../data/catalog';
-import { CategoryId } from '../types/catalog';
+import { DEFAULT_COMPARISON_CATEGORIES } from '../data/catalog';
+import { CategoryId, ComparisonCategory } from '../types/catalog';
 import type { PublicCmsPage } from './PublicContentViews';
 import { DealyxLogo } from './DealyxLogo';
 
 interface FooterProps {
   cmsPages?: PublicCmsPage[];
+  categories?: ComparisonCategory[];
   onSelectCategory: (category: CategoryId) => void;
   onScrollTo: (id: string) => void;
   onNavigatePath: (path: string) => void;
@@ -12,10 +13,21 @@ interface FooterProps {
 
 export function Footer({
   cmsPages = [],
+  categories = DEFAULT_COMPARISON_CATEGORIES,
   onSelectCategory,
   onScrollTo,
   onNavigatePath,
 }: FooterProps) {
+  const source = categories.length ? categories : DEFAULT_COMPARISON_CATEGORIES;
+  const parents = [...source]
+    .filter((c) => c.parent_id === null && c.is_active)
+    .sort((a, b) => a.sort_order - b.sort_order);
+  const featuredSubs = source
+    .filter((c) => c.parent_id !== null && c.is_active)
+    .sort((a, b) => (b.product_count ?? 0) - (a.product_count ?? 0))
+    .slice(0, 2);
+  const footerCats = [...parents, ...featuredSubs];
+
   return (
     <footer className="bg-[#0A3761] text-slate-200 border-t border-white/10">
       <div className="mx-auto max-w-[1360px] px-4 sm:px-6 py-12">
@@ -33,18 +45,18 @@ export function Footer({
               Populaire categorieën
             </h3>
             <ul className="space-y-2 text-[13.5px] text-slate-300">
-              {CATEGORIES.slice(0, 5).map((cat) => (
+              {footerCats.map((cat) => (
                 <li key={cat.id}>
                   <button
                     type="button"
                     onClick={() => {
                       onNavigatePath('/');
-                      onSelectCategory(cat.id);
-                      setTimeout(() => onScrollTo('prijsdalingen'), 80);
+                      onSelectCategory(cat.slug);
+                      setTimeout(() => onScrollTo('filter-resultaten'), 80);
                     }}
                     className="hover:text-white transition-colors"
                   >
-                    {cat.label}
+                    {cat.name_nl}
                   </button>
                 </li>
               ))}

@@ -399,11 +399,29 @@ export function ProductsManager({
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">Hoofdcategorie</label>
-                  <select value={primaryCategoryId} onChange={(e) => setPrimaryCategoryId(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[14px]">
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name_nl}</option>
-                    ))}
+                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                    Categorie / Subcategorie
+                  </label>
+                  <select
+                    value={primaryCategoryId}
+                    onChange={(e) => setPrimaryCategoryId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[14px]"
+                  >
+                    {categories
+                      .filter((c) => !c.parent_id)
+                      .map((parent) => {
+                        const subs = categories.filter((c) => c.parent_id === parent.id);
+                        return (
+                          <optgroup key={parent.id} label={parent.name_nl}>
+                            <option value={parent.id}>{parent.name_nl} (algemeen)</option>
+                            {subs.map((sub) => (
+                              <option key={sub.id} value={sub.id}>
+                                {parent.name_nl} › {sub.name_nl}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                      })}
                   </select>
                 </div>
                 <div>
@@ -420,30 +438,52 @@ export function ProductsManager({
                 </div>
               </div>
 
-              {/* Multi-category assignment */}
-              <div>
-                <div className="text-[12.5px] font-semibold text-slate-700 mb-1.5">Extra categorieën</div>
-                <div className="flex flex-wrap gap-2">
-                  {categories.map((cat) => {
-                    const checked = categoryIds.includes(cat.id) || cat.id === primaryCategoryId;
-                    return (
-                      <label
-                        key={cat.id}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12.5px] cursor-pointer ${
-                          checked ? 'border-[#0A3761] bg-[#F0F4F8] text-[#0A3761] font-semibold' : 'border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={cat.id === primaryCategoryId}
-                          onChange={() => toggleCategory(cat.id)}
-                          className="accent-[#0A3761]"
-                        />
-                        <span>{cat.name_nl}</span>
-                      </label>
-                    );
-                  })}
+              {/* Multi-category assignment grouped by parent */}
+              <div className="space-y-3">
+                <div className="text-[12.5px] font-semibold text-slate-700">
+                  Extra categorieën (gegroepeerd per hoofdcategorie)
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {categories
+                    .filter((c) => !c.parent_id)
+                    .map((parent) => {
+                      const subs = categories.filter((c) => c.parent_id === parent.id);
+                      return (
+                        <div
+                          key={parent.id}
+                          className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2"
+                        >
+                          <div className="text-[12px] font-extrabold uppercase tracking-wider text-[#0A3761]">
+                            {parent.name_nl}
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            {subs.map((cat) => {
+                              const checked =
+                                categoryIds.includes(cat.id) || cat.id === primaryCategoryId;
+                              return (
+                                <label
+                                  key={cat.id}
+                                  className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[12.5px] cursor-pointer ${
+                                    checked
+                                      ? 'border-[#0A3761] bg-white text-[#0A3761] font-semibold'
+                                      : 'border-transparent text-slate-600 hover:bg-white'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    disabled={cat.id === primaryCategoryId}
+                                    onChange={() => toggleCategory(cat.id)}
+                                    className="accent-[#0A3761]"
+                                  />
+                                  <span className="truncate">{cat.name_nl}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
                 </div>
               </div>
 

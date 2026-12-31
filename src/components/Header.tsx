@@ -1,21 +1,21 @@
 import { FormEvent } from 'react';
 import {
   Armchair,
-  Bath,
   Bell,
   ChefHat,
+  Coffee,
   Cpu,
   Flame,
   Hammer,
   Heart,
-  Home,
   Lamp,
   Percent,
   Scissors,
   Search,
   Sofa,
-  Thermometer,
+  Trees,
   User,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { CategoryId } from '../types/catalog';
@@ -51,17 +51,18 @@ const CATEGORY_STRIP: {
   highlight?: boolean;
 }[] = [
   { id: 'deals', label: 'Deals', icon: Percent, highlight: true },
-  { id: 'tuinmeubelen', label: 'Tuinmeubelen', icon: Armchair, category: 'tuinmeubelen' },
-  { id: 'grasmaaiers', label: 'Grasmaaiers', icon: Scissors, category: 'grasmaaiers' },
-  { id: 'barbecues', label: 'Barbecues', icon: Flame, category: 'barbecues' },
-  { id: 'gereedschap', label: 'Gereedschap', icon: Hammer, category: 'klus' },
-  { id: 'verlichting', label: 'Verlichting', icon: Lamp, category: 'verlichting' },
-  { id: 'woonkamer', label: 'Woonkamer', icon: Sofa, category: 'wonen' },
-  { id: 'keuken', label: 'Keuken', icon: ChefHat, category: 'keuken' },
-  { id: 'smarthome', label: 'Smart Home', icon: Cpu, category: 'smarthome' },
-  { id: 'verwarming', label: 'Verwarming', icon: Thermometer, category: 'smarthome' },
-  { id: 'tuinhuisjes', label: 'Tuinhuisjes', icon: Home, category: 'tuinmeubelen' },
-  { id: 'sanitair', label: 'Sanitair', icon: Bath, category: 'klus' },
+  { id: 'indoor', label: 'Indoor', icon: Sofa, category: 'indoor' },
+  { id: 'outdoor', label: 'Outdoor', icon: Trees, category: 'outdoor' },
+  { id: 'dining-kitchen', label: 'Dining & Kitchen', icon: UtensilsCrossed, category: 'dining-kitchen' },
+  { id: 'meubels-banken', label: 'Meubels', icon: Armchair, category: 'meubels-banken' },
+  { id: 'binnenverlichting', label: 'Verlichting', icon: Lamp, category: 'binnenverlichting' },
+  { id: 'smart-home-klimaat', label: 'Smart Home', icon: Cpu, category: 'smart-home-klimaat' },
+  { id: 'tuinmeubelen-loungesets', label: 'Tuinmeubelen', icon: Armchair, category: 'tuinmeubelen-loungesets' },
+  { id: 'grasmaaiers-robotmaaiers', label: 'Grasmaaiers', icon: Scissors, category: 'grasmaaiers-robotmaaiers' },
+  { id: 'barbecues-buitenkeukens', label: 'Barbecues', icon: Flame, category: 'barbecues-buitenkeukens' },
+  { id: 'tuingereedschap-reiniging', label: 'Gereedschap', icon: Hammer, category: 'tuingereedschap-reiniging' },
+  { id: 'keukenapparatuur', label: 'Keuken', icon: ChefHat, category: 'keukenapparatuur' },
+  { id: 'koffie-thee', label: 'Koffie & Thee', icon: Coffee, category: 'koffie-thee' },
 ];
 
 export function Header({

@@ -8,10 +8,13 @@ import {
   Star,
   Trees,
 } from 'lucide-react';
-import { CategoryId, Product } from '../types/catalog';
+import { CategoryId, ComparisonCategory, Product } from '../types/catalog';
+import { CategoryGrid } from './CategoryGrid';
 
 interface IdealoHomeProps {
   products: (Product & { slug?: string; categorySlug?: string })[];
+  categories: ComparisonCategory[];
+  activeCategory: CategoryId;
   wishlist: string[];
   onToggleSave: (productId: string) => void;
   onCompare: (product: Product) => void;
@@ -188,6 +191,8 @@ function IdealoCard({
 
 export function IdealoHome({
   products,
+  categories,
+  activeCategory,
   wishlist,
   onToggleSave,
   onCompare,
@@ -220,7 +225,7 @@ export function IdealoHome({
     {
       id: findProduct('bosch')?.id || 'bosch-indego-s500',
       productId: findProduct('bosch')?.id || 'bosch-indego-s500',
-      categoryLabel: 'Robotmaaiers',
+      categoryLabel: 'Grasmaaiers & Robotmaaiers',
       title: 'Bosch Indego S+ 500 Robotmaaier',
       image: IMG_BOSCH_MOWER,
       rating: 4.8,
@@ -229,12 +234,12 @@ export function IdealoHome({
       isBestseller: true,
       fallbackBrand: 'BOSCH',
       fallbackColor: '#0A3761',
-      category: 'grasmaaiers',
+      category: 'grasmaaiers-robotmaaiers',
     },
     {
       id: findProduct('weber')?.id || 'weber-master-touch-e5750',
       productId: findProduct('weber')?.id || 'weber-master-touch-e5750',
-      categoryLabel: 'Houtskool barbecues',
+      categoryLabel: 'Barbecues & Buitenkeukens',
       title: 'Weber Master-Touch GBS E-5750',
       image: IMG_WEBER_BBQ,
       rating: 4.9,
@@ -243,12 +248,12 @@ export function IdealoHome({
       isBestseller: true,
       fallbackBrand: 'WEBER',
       fallbackColor: '#0F172A',
-      category: 'barbecues',
+      category: 'barbecues-buitenkeukens',
     },
     {
       id: findProduct('karcher')?.id || 'karcher-k5-power-control',
       productId: findProduct('karcher')?.id || 'karcher-k5-power-control',
-      categoryLabel: 'Hogedrukreinigers',
+      categoryLabel: 'Tuingereedschap & Reiniging',
       title: 'Kärcher K5 Power Control Hogedrukreiniger',
       image: IMG_KARCHER,
       rating: 4.7,
@@ -257,7 +262,7 @@ export function IdealoHome({
       isBestseller: true,
       fallbackBrand: 'KÄRCHER',
       fallbackColor: '#CA8A04',
-      category: 'klus',
+      category: 'tuingereedschap-reiniging',
     },
   ];
 
@@ -266,7 +271,7 @@ export function IdealoHome({
     {
       id: findProduct('hartman')?.id || 'hartman-sophie-loungeset',
       productId: findProduct('hartman')?.id || 'hartman-sophie-loungeset',
-      categoryLabel: 'Tuinmeubelen',
+      categoryLabel: 'Tuinmeubelen & Loungesets',
       title: 'Hartman Sophie Loungeset',
       image: IMG_HARTMAN_LOUNGE,
       rating: 4.8,
@@ -276,11 +281,11 @@ export function IdealoHome({
       isBestseller: true,
       fallbackBrand: 'HARTMAN',
       fallbackColor: '#0A3761',
-      category: 'tuinmeubelen',
+      category: 'tuinmeubelen-loungesets',
     },
     {
       id: 'makita-accu-boormachine',
-      categoryLabel: 'Gereedschap',
+      categoryLabel: 'Tuingereedschap & Reiniging',
       title: 'Makita Accu Boormachine 18V DDF485',
       image: IMG_KARCHER,
       rating: 4.9,
@@ -290,12 +295,12 @@ export function IdealoHome({
       isBestseller: true,
       fallbackBrand: 'MAKITA',
       fallbackColor: '#0E7490',
-      category: 'klus',
+      category: 'tuingereedschap-reiniging',
     },
     {
       id: findProduct('philips')?.id || 'philips-hue-calla-set',
       productId: findProduct('philips')?.id || 'philips-hue-calla-set',
-      categoryLabel: 'Verlichting',
+      categoryLabel: 'Buitenverlichting',
       title: 'Philips Hue Outdoor Calla Set',
       image: IMG_HUE_LAMP,
       rating: 4.9,
@@ -304,11 +309,11 @@ export function IdealoHome({
       discountBadge: '-31%',
       fallbackBrand: 'PHILIPS HUE',
       fallbackColor: '#0A3761',
-      category: 'verlichting',
+      category: 'buitenverlichting',
     },
     {
       id: 'gardena-besproeiingsset',
-      categoryLabel: 'Tuingereedschap',
+      categoryLabel: 'Tuingereedschap & Reiniging',
       title: 'Gardena Besproeiingsset Micro-Drip',
       image: IMG_BOSCH_MOWER,
       rating: 4.6,
@@ -317,11 +322,11 @@ export function IdealoHome({
       discountBadge: '-15%',
       fallbackBrand: 'GARDENA',
       fallbackColor: '#047857',
-      category: 'grasmaaiers',
+      category: 'tuingereedschap-reiniging',
     },
     {
       id: 'leen-bakker-hoekbank',
-      categoryLabel: 'Woonkamer',
+      categoryLabel: 'Meubels & Banken',
       title: 'Leen Bakker Hoekbank Oslo',
       image: IMG_HARTMAN_LOUNGE,
       rating: 4.5,
@@ -330,12 +335,12 @@ export function IdealoHome({
       discountBadge: '-22%',
       fallbackBrand: 'LEEN BAKKER',
       fallbackColor: '#B91C1C',
-      category: 'wonen',
+      category: 'meubels-banken',
     },
     {
       id: 'weber-spirit-deal',
       productId: findProduct('weber')?.id || 'weber-master-touch-e5750',
-      categoryLabel: 'Barbecues',
+      categoryLabel: 'Barbecues & Buitenkeukens',
       title: 'Weber Master-Touch GBS E-5750',
       image: IMG_WEBER_BBQ,
       rating: 4.9,
@@ -345,7 +350,7 @@ export function IdealoHome({
       isBestseller: true,
       fallbackBrand: 'WEBER',
       fallbackColor: '#0F172A',
-      category: 'barbecues',
+      category: 'barbecues-buitenkeukens',
     },
   ];
 
@@ -353,7 +358,7 @@ export function IdealoHome({
   const bestsellers: DisplayCardItem[] = [
     {
       id: 'delonghi-magnifica-s',
-      categoryLabel: 'Koffiemachines',
+      categoryLabel: 'Koffie & Thee',
       title: "De'Longhi Magnifica S Koffiezetapparaat",
       image: IMG_KARCHER,
       rating: 4.8,
@@ -363,11 +368,11 @@ export function IdealoHome({
       energyLabel: 'A',
       fallbackBrand: "DE'LONGHI",
       fallbackColor: '#0A3761',
-      category: 'keuken',
+      category: 'koffie-thee',
     },
     {
       id: 'dyson-v15-detect',
-      categoryLabel: 'Steelstofzuigers',
+      categoryLabel: 'Smart Home & Klimaat',
       title: 'Dyson V15 Detect',
       image: IMG_HUE_LAMP,
       rating: 4.9,
@@ -377,12 +382,12 @@ export function IdealoHome({
       energyLabel: 'A',
       fallbackBrand: 'DYSON',
       fallbackColor: '#4338CA',
-      category: 'keuken',
+      category: 'indoor',
     },
     {
       id: 'husqvarna-automower-305',
       productId: findProduct('bosch')?.id || 'bosch-indego-s500',
-      categoryLabel: 'Robotmaaiers',
+      categoryLabel: 'Grasmaaiers & Robotmaaiers',
       title: 'Husqvarna Automower 305',
       image: IMG_BOSCH_MOWER,
       rating: 4.8,
@@ -391,11 +396,11 @@ export function IdealoHome({
       isBestseller: true,
       fallbackBrand: 'HUSQVARNA',
       fallbackColor: '#0A3761',
-      category: 'grasmaaiers',
+      category: 'grasmaaiers-robotmaaiers',
     },
     {
       id: 'philips-airfryer-xxl',
-      categoryLabel: 'Keukenapparaten',
+      categoryLabel: 'Keukenapparatuur',
       title: 'Philips Airfryer XXL',
       image: IMG_WEBER_BBQ,
       rating: 4.8,
@@ -405,11 +410,11 @@ export function IdealoHome({
       energyLabel: 'A',
       fallbackBrand: 'PHILIPS',
       fallbackColor: '#0A3761',
-      category: 'keuken',
+      category: 'keukenapparatuur',
     },
     {
       id: 'samsung-ecobubble-wasmachine',
-      categoryLabel: 'Wasmachines',
+      categoryLabel: 'Dining & Kitchen',
       title: 'Samsung EcoBubble Wasmachine',
       image: IMG_HARTMAN_LOUNGE,
       rating: 4.7,
@@ -419,7 +424,7 @@ export function IdealoHome({
       energyLabel: 'E',
       fallbackBrand: 'SAMSUNG',
       fallbackColor: '#1E3A8A',
-      category: 'keuken',
+      category: 'dining-kitchen',
     },
   ];
 
@@ -428,7 +433,7 @@ export function IdealoHome({
     {
       id: 'bosch-rotak-37',
       productId: findProduct('bosch')?.id || 'bosch-indego-s500',
-      categoryLabel: 'Robotmaaiers',
+      categoryLabel: 'Grasmaaiers & Robotmaaiers',
       title: 'Bosch Indego S+ 500 Robotmaaier',
       image: IMG_BOSCH_MOWER,
       rating: 4.8,
@@ -437,11 +442,11 @@ export function IdealoHome({
       discountBadge: '-17%',
       fallbackBrand: 'BOSCH',
       fallbackColor: '#0A3761',
-      category: 'grasmaaiers',
+      category: 'grasmaaiers-robotmaaiers',
     },
     {
       id: 'makita-dlm382',
-      categoryLabel: 'Grasmaaiers',
+      categoryLabel: 'Grasmaaiers & Robotmaaiers',
       title: 'Makita DLM382Z Accu Grasmaaier',
       image: IMG_KARCHER,
       rating: 4.7,
@@ -450,11 +455,11 @@ export function IdealoHome({
       discountBadge: '-12%',
       fallbackBrand: 'MAKITA',
       fallbackColor: '#0E7490',
-      category: 'grasmaaiers',
+      category: 'grasmaaiers-robotmaaiers',
     },
     {
       id: 'gardena-sileno-city',
-      categoryLabel: 'Tuingereedschap',
+      categoryLabel: 'Grasmaaiers & Robotmaaiers',
       title: 'Gardena Sileno City 500',
       image: IMG_HUE_LAMP,
       rating: 4.8,
@@ -463,7 +468,7 @@ export function IdealoHome({
       isBestseller: true,
       fallbackBrand: 'GARDENA',
       fallbackColor: '#047857',
-      category: 'grasmaaiers',
+      category: 'grasmaaiers-robotmaaiers',
     },
   ];
 
@@ -501,21 +506,21 @@ export function IdealoHome({
     },
     {
       id: 'lente',
-      label: 'Klaar voor de lente',
+      label: 'Outdoor & Tuin',
       image: IMG_GARDEN_HERO,
-      onClick: () => onSelectCategory('tuinmeubelen'),
+      onClick: () => onSelectCategory('outdoor'),
     },
     {
       id: 'bbq',
       label: 'BBQ seizoen',
       image: IMG_WEBER_BBQ,
-      onClick: () => onSelectCategory('barbecues'),
+      onClick: () => onSelectCategory('barbecues-buitenkeukens'),
     },
     {
       id: 'slim',
-      label: 'Slim besparen',
+      label: 'Indoor & Smart',
       image: IMG_HUE_LAMP,
-      onClick: () => onSelectCategory('smarthome'),
+      onClick: () => onSelectCategory('indoor'),
     },
   ];
 
@@ -608,7 +613,7 @@ export function IdealoHome({
                   </h2>
                   <button
                     type="button"
-                    onClick={() => onSelectCategory('tuinmeubelen')}
+                    onClick={() => onSelectCategory('outdoor')}
                     className="mt-4 self-start rounded-md border-2 border-white bg-transparent px-5 py-2 text-[13.5px] font-bold text-white hover:bg-white hover:text-[#0A3761] transition-colors"
                   >
                     Ontdek nu
@@ -619,6 +624,13 @@ export function IdealoHome({
           </div>
         </div>
       </section>
+
+      {/* 2B. HOME & GARDEN 3 PARENT CATEGORIES + SUBCATEGORIES */}
+      <CategoryGrid
+        categories={categories}
+        activeCategory={activeCategory}
+        onSelectCategory={onSelectCategory}
+      />
 
       {/* 3. "ACTUELE DEALS VOOR JOU" — Full-width soft blue-gray band #EDF2F7 */}
       <section id="actuele-deals" className="bg-[#EDF2F7] py-9 scroll-mt-32">
@@ -664,7 +676,7 @@ export function IdealoHome({
           <div className="mt-6 text-center">
             <button
               type="button"
-              onClick={() => onNavigatePath('/category/tuinmeubelen')}
+              onClick={() => onNavigatePath('/category/outdoor')}
               className="inline-flex items-center justify-center rounded-md bg-[#0A3761] px-7 py-2.5 text-[13.5px] font-bold text-white hover:bg-[#11497D] transition-colors"
             >
               Bekijk alle deals
@@ -776,19 +788,19 @@ export function IdealoHome({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   {[
                     {
-                      label: 'Robotmaaiers',
-                      image: IMG_BOSCH_MOWER,
-                      onClick: () => onSelectCategory('grasmaaiers'),
-                    },
-                    {
-                      label: 'Grasmaaiers',
-                      image: IMG_KARCHER,
-                      onClick: () => onSelectCategory('grasmaaiers'),
-                    },
-                    {
-                      label: 'Tuingereedschap',
+                      label: 'Indoor',
                       image: IMG_HUE_LAMP,
-                      onClick: () => onSelectCategory('klus'),
+                      onClick: () => onSelectCategory('indoor'),
+                    },
+                    {
+                      label: 'Outdoor',
+                      image: IMG_BOSCH_MOWER,
+                      onClick: () => onSelectCategory('outdoor'),
+                    },
+                    {
+                      label: 'Dining & Kitchen',
+                      image: IMG_KARCHER,
+                      onClick: () => onSelectCategory('dining-kitchen'),
                     },
                   ].map((tile) => (
                     <button
@@ -845,7 +857,7 @@ export function IdealoHome({
                   </h2>
                   <button
                     type="button"
-                    onClick={() => onNavigatePath('/category/tuinmeubelen')}
+                    onClick={() => onNavigatePath('/category/tuinmeubelen-loungesets')}
                     className="mt-4 self-start rounded-md border-2 border-white bg-white/10 px-5 py-2 text-[13.5px] font-bold text-white backdrop-blur-[2px] hover:bg-white hover:text-[#0A3761] transition-colors"
                   >
                     Vind tuinmeubeldeals

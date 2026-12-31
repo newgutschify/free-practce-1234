@@ -26,9 +26,9 @@ import {
   type PublicCmsPage,
 } from './components/PublicContentViews';
 import { WishlistDrawer } from './components/WishlistDrawer';
-import { CATEGORIES, PARTNER_STORES, PRODUCTS } from './data/catalog';
+import { DEFAULT_COMPARISON_CATEGORIES, PARTNER_STORES, PRODUCTS } from './data/catalog';
 import { apiRequest } from './lib/api';
-import { CategoryId, Product, StoreId } from './types/catalog';
+import { CategoryId, ComparisonCategory, Product, StoreId } from './types/catalog';
 
 type SortOption = 'drop' | 'price-asc' | 'rating';
 
@@ -56,6 +56,7 @@ interface ApiProduct {
   category_slug: string;
   category_label: string;
   primary_category_id: string;
+  category_ids?: string[];
   image_url: string;
   rating_avg: number;
   review_count: number;
@@ -79,20 +80,42 @@ interface ApiProduct {
   }[];
 }
 
-function mapCategorySlugToId(slug: string): Exclude<CategoryId, 'all'> {
-  if (slug.includes('tuin') || slug.includes('lounge')) return 'tuinmeubelen';
-  if (slug.includes('maai') || slug.includes('robot')) return 'grasmaaiers';
-  if (slug.includes('barbecue') || slug.includes('bbq')) return 'barbecues';
-  if (slug.includes('wonen') || slug.includes('meubel')) return 'wonen';
-  if (slug.includes('verlicht') || slug.includes('lamp')) return 'verlichting';
-  if (slug.includes('smart') || slug.includes('energie')) return 'smarthome';
-  if (slug.includes('keuken') || slug.includes('huis')) return 'keuken';
-  return 'klus';
-}
-
 function mapStoreId(slug: string): StoreId {
   const allowed: StoreId[] = ['bol', 'coolblue', 'praxis', 'hornbach', 'gamma', 'karwei', 'fonq', 'leenbakker'];
   return allowed.includes(slug as StoreId) ? (slug as StoreId) : 'bol';
+}
+
+function matchesCategoryFilter(
+  product: Product & { slug?: string; categorySlug?: string },
+  selectedSlug: string,
+  categories: ComparisonCategory[],
+): boolean {
+  if (!selectedSlug || selectedSlug === 'all') return true;
+  const target = categories.find((c) => c.slug === selectedSlug || c.id === selectedSlug);
+  if (!target) {
+    return (
+      product.category === selectedSlug ||
+      product.categorySlug === selectedSlug ||
+      product.primaryCategoryId === selectedSlug ||
+      (product.categoryIds ?? []).includes(selectedSlug)
+    );
+  }
+  const matchIds = new Set<string>([target.id]);
+  const matchSlugs = new Set<string>([target.slug]);
+  if (target.parent_id === null) {
+    categories
+      .filter((sub) => sub.parent_id === target.id)
+      .forEach((sub) => {
+        matchIds.add(sub.id);
+        matchSlugs.add(sub.slug);
+      });
+  }
+  return (
+    (product.primaryCategoryId ? matchIds.has(product.primaryCategoryId) : false) ||
+    (product.categoryIds ?? []).some((cid) => matchIds.has(cid)) ||
+    (product.categorySlug ? matchSlugs.has(product.categorySlug) : false) ||
+    matchSlugs.has(product.category)
+  );
 }
 
 function mapApiProduct(p: ApiProduct): Product & { slug?: string; categorySlug?: string } {
@@ -101,10 +124,12 @@ function mapApiProduct(p: ApiProduct): Product & { slug?: string; categorySlug?:
     id: p.id,
     slug: p.slug,
     categorySlug: p.category_slug,
+    primaryCategoryId: p.primary_category_id,
+    categoryIds: p.category_ids ?? [p.primary_category_id],
     brand: p.brand || 'MERK',
     title: p.title_nl,
     shortDesc: p.description_nl,
-    category: mapCategorySlugToId(p.category_slug || p.primary_category_id),
+    category: p.category_slug || p.primary_category_id || 'outdoor',
     categoryLabel: p.category_label,
     image: p.image_url,
     rating: p.rating_avg || 4.6,
@@ -141,6 +166,7 @@ export default function App() {
   const [sortBy, setSortBy] = useState<SortOption>('drop');
 
   const [products, setProducts] = useState<(Product & { slug?: string; categorySlug?: string })[]>(PRODUCTS);
+  const [apiCategories, setApiCategories] = useState<ComparisonCategory[]>(DEFAULT_COMPARISON_CATEGORIES);
   const [cmsPages, setCmsPages] = useState<PublicCmsPage[]>([]);
   const [blogPosts, setBlogPosts] = useState<PublicBlogPost[]>([]);
 
@@ -184,11 +210,15 @@ export default function App() {
   const loadComparisonCatalog = useCallback(async () => {
     try {
       const res = await apiRequest<{
+        categories?: ComparisonCategory[];
         products: ApiProduct[];
         cms_pages: PublicCmsPage[];
         blog_posts: (Omit<PublicBlogPost, 'products'> & { products: ApiProduct[] })[];
       }>('/api/public/comparison');
 
+      if (res.categories?.length) {
+        setApiCategories(res.categories);
+      }
       if (res.products?.length) {
         setProducts(res.products.map(mapApiProduct));
       }
@@ -241,7 +271,7 @@ export default function App() {
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const list = products.filter((product) => {
-      const matchesCat = activeCategory === 'all' || product.category === activeCategory;
+      const matchesCat = matchesCategoryFilter(product, activeCategory, apiCategories);
       const matchesStore = !activeStore || product.offers.some((offer) => offer.storeId === activeStore);
       const matchesQuery =
         !query ||
@@ -258,7 +288,7 @@ export default function App() {
       if (sortBy === 'rating') return b.rating - a.rating;
       return b.dropPercent - a.dropPercent;
     });
-  }, [products, activeCategory, activeStore, searchQuery, sortBy]);
+  }, [products, apiCategories, activeCategory, activeStore, searchQuery, sortBy]);
 
   const displayedProducts = filteredProducts;
 
@@ -397,8 +427,11 @@ export default function App() {
 
   const categoryMatch = pathname.match(/^\/category\/([^/]+)(?:\/([^/]+))?$/);
   const categorySlugFromUrl = categoryMatch ? categoryMatch[2] || categoryMatch[1] : null;
+  const activeUrlCategoryObj = categorySlugFromUrl
+    ? apiCategories.find((c) => c.slug === categorySlugFromUrl || c.id === categorySlugFromUrl) ?? null
+    : null;
   const activeUrlCategoryProducts = categorySlugFromUrl
-    ? products.filter((p) => mapCategorySlugToId(categorySlugFromUrl) === p.category || p.categorySlug === categorySlugFromUrl)
+    ? products.filter((p) => matchesCategoryFilter(p, categorySlugFromUrl, apiCategories))
     : [];
 
   const activeBlogSlug = pathname.startsWith('/blog/') ? pathname.slice(6) : null;
@@ -414,7 +447,10 @@ export default function App() {
   const activeCmsPage = activeCmsSlug ? cmsPages.find((p) => p.slug === activeCmsSlug) : null;
 
   const activeCategoryLabel =
-    activeCategory === 'all' ? null : CATEGORIES.find((c) => c.id === activeCategory)?.label ?? null;
+    activeCategory === 'all'
+      ? null
+      : apiCategories.find((c) => c.slug === activeCategory || c.id === activeCategory)?.name_nl ??
+        activeCategory.replace(/-/g, ' ');
   const activeStoreName = activeStore
     ? PARTNER_STORES.find((s) => s.id === activeStore)?.name ?? activeStore
     : null;
@@ -458,20 +494,36 @@ export default function App() {
             >
               ← Terug naar overzicht
             </button>
-            <h1 className="text-[28px] font-extrabold text-[#0A3761] capitalize mb-6">
-              {categorySlugFromUrl.replace(/-/g, ' ')}
+            <h1 className="text-[28px] font-extrabold text-[#0A3761] mb-2">
+              {activeUrlCategoryObj?.name_nl ?? categorySlugFromUrl.replace(/-/g, ' ')}
             </h1>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {(activeUrlCategoryProducts.length ? activeUrlCategoryProducts : products).map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  isSaved={wishlist.includes(product.id)}
-                  onToggleSave={handleToggleSave}
-                  onCompare={(p) => navigatePath(`/product/${(p as Product & { slug?: string }).slug || p.id}`)}
-                />
-              ))}
-            </div>
+            {activeUrlCategoryObj?.description_nl && (
+              <p className="text-[14.5px] text-slate-600 mb-6 max-w-[68ch]">
+                {activeUrlCategoryObj.description_nl}
+              </p>
+            )}
+            {activeUrlCategoryProducts.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+                <p className="text-[15.5px] font-bold text-[#0A3761]">
+                  Er zijn nog geen producten geplaatst in deze categorie.
+                </p>
+                <p className="mt-1 text-[13.5px] text-slate-500">
+                  Voeg producten toe via het beheerportaal om ze hier te tonen.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {activeUrlCategoryProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    isSaved={wishlist.includes(product.id)}
+                    onToggleSave={handleToggleSave}
+                    onCompare={(p) => navigatePath(`/product/${(p as Product & { slug?: string }).slug || p.id}`)}
+                  />
+                ))}
+              </div>
+            )}
           </section>
         ) : pathname === '/blog' ? (
           <BlogListView
@@ -580,6 +632,8 @@ export default function App() {
 
             <IdealoHome
               products={products}
+              categories={apiCategories}
+              activeCategory={activeCategory}
               wishlist={wishlist}
               onToggleSave={handleToggleSave}
               onCompare={(p) => {
@@ -589,8 +643,10 @@ export default function App() {
               }}
               onSelectCategory={(cat) => {
                 setActiveCategory(cat);
-                setActiveNavStrip(cat === 'klus' ? 'gereedschap' : cat === 'wonen' ? 'woonkamer' : cat);
-                setTimeout(() => scrollTo('filter-resultaten'), 80);
+                setActiveNavStrip(cat);
+                if (cat !== 'all') {
+                  setTimeout(() => scrollTo('filter-resultaten'), 80);
+                }
               }}
               onNavigatePath={navigatePath}
               onToast={showToast}
@@ -601,9 +657,10 @@ export default function App() {
 
       <Footer
         cmsPages={cmsPages}
+        categories={apiCategories}
         onSelectCategory={(cat) => {
           setActiveCategory(cat);
-          setActiveNavStrip(cat === 'klus' ? 'gereedschap' : cat === 'wonen' ? 'woonkamer' : cat);
+          setActiveNavStrip(cat);
           setTimeout(() => scrollTo('filter-resultaten'), 80);
         }}
         onScrollTo={scrollTo}

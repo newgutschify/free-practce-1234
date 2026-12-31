@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import {
   Armchair,
-  Cpu,
   Flame,
-  Hammer,
   Scissors,
   Sofa,
   Trees,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { HERO_IMAGE, QUICK_FILTERS } from '../data/catalog';
 import { CategoryId } from '../types/catalog';
@@ -19,18 +18,18 @@ interface HeroSectionProps {
 function getFilterIcon(id: string) {
   const cls = 'h-3.5 w-3.5 shrink-0';
   switch (id) {
+    case 'indoor':
+      return <Sofa className={cls} />;
+    case 'outdoor':
+      return <Trees className={cls} />;
+    case 'dining-kitchen':
+      return <UtensilsCrossed className={cls} />;
     case 'tuinmeubelen':
       return <Armchair className={cls} />;
     case 'grasmaaiers':
       return <Scissors className={cls} />;
     case 'barbecues':
       return <Flame className={cls} />;
-    case 'gereedschap':
-      return <Hammer className={cls} />;
-    case 'binnenmeubels':
-      return <Sofa className={cls} />;
-    case 'smarthome':
-      return <Cpu className={cls} />;
     default:
       return <Trees className={cls} />;
   }
