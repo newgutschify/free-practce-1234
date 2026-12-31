@@ -13,6 +13,7 @@ const AdminDashboard = lazy(() =>
 const GutscheineApp = lazy(() =>
   import('./components/gutscheine/GutscheineApp').then((m) => ({ default: m.GutscheineApp })),
 );
+import { CategoryPage } from './components/CategoryPage';
 import { IdealoHome } from './components/IdealoHome';
 import { LoginModal } from './components/LoginModal';
 import { PriceComparisonModal } from './components/PriceComparisonModal';
@@ -83,6 +84,14 @@ interface ApiProduct {
 function mapStoreId(slug: string): StoreId {
   const allowed: StoreId[] = ['bol', 'coolblue', 'praxis', 'hornbach', 'gamma', 'karwei', 'fonq', 'leenbakker'];
   return allowed.includes(slug as StoreId) ? (slug as StoreId) : 'bol';
+}
+
+function buildCategoryUrl(selectedSlug: string, categories: ComparisonCategory[]): string {
+  const cat = categories.find((c) => c.slug === selectedSlug || c.id === selectedSlug);
+  if (!cat) return `/category/${selectedSlug}`;
+  if (!cat.parent_id) return `/category/${cat.slug}`;
+  const parent = categories.find((c) => c.id === cat.parent_id);
+  return parent ? `/category/${parent.slug}/${cat.slug}` : `/category/${cat.slug}`;
 }
 
 function matchesCategoryFilter(
@@ -294,18 +303,34 @@ export default function App() {
 
   const savedProducts = useMemo(() => products.filter((p) => wishlist.includes(p.id)), [products, wishlist]);
 
-  // Independent SEO title for Comparison module
+  // Independent SEO title & meta for Comparison module (including per-category SEO)
   useEffect(() => {
     if (isAdminRoute || isGutscheineRoute) return;
-    document.title = 'Dealyx.nl – Prijsvergelijker & Beste Deals voor Nederland';
+    const catMatch = pathname.match(/^\/category\/([^/]+)(?:\/([^/]+))?$/);
     const metaDesc = document.querySelector('meta[name="description"]');
+    if (catMatch) {
+      const slug = catMatch[2] || catMatch[1];
+      const cat = apiCategories.find((c) => c.slug === slug || c.id === slug);
+      const label = cat?.name_nl ?? slug.replace(/-/g, ' ');
+      document.title = cat?.meta_title?.trim() || `${label} vergelijken | Dealyx.nl`;
+      if (metaDesc) {
+        metaDesc.setAttribute(
+          'content',
+          cat?.meta_description?.trim() ||
+            cat?.description_nl?.trim() ||
+            `Vergelijk actuele prijzen en aanbiedingen voor ${label} bij Nederlandse winkels op Dealyx.nl.`,
+        );
+      }
+      return;
+    }
+    document.title = 'Dealyx.nl – Prijsvergelijker & Beste Deals voor Nederland';
     if (metaDesc) {
       metaDesc.setAttribute(
         'content',
         'Vergelijk realtime de laagste prijzen voor de beste producten bij vertrouwde Nederlandse webshops op Dealyx.nl.',
       );
     }
-  }, [isAdminRoute, isGutscheineRoute, pathname]);
+  }, [isAdminRoute, isGutscheineRoute, pathname, apiCategories]);
 
   // ==========================================
   // ROUTE GROUP 1: UNIFIED PROTECTED /admin
@@ -394,6 +419,18 @@ export default function App() {
     showToast(`Prijsalert ingesteld vanaf €${targetPrice.toLocaleString('nl-NL')},-.`);
   };
 
+  const openCategoryPage = (category: CategoryId) => {
+    if (category === 'all') {
+      setActiveCategory('all');
+      setActiveNavStrip('deals');
+      navigatePath('/');
+      return;
+    }
+    setActiveCategory('all');
+    setActiveNavStrip(category);
+    navigatePath(buildCategoryUrl(category, apiCategories));
+  };
+
   const handleSelectStripItem = (itemId: string, category?: CategoryId) => {
     setActiveNavStrip(itemId);
     if (itemId === 'deals') {
@@ -404,9 +441,7 @@ export default function App() {
       return;
     }
     if (category) {
-      navigatePath('/');
-      setActiveCategory(category);
-      setTimeout(() => scrollTo('filter-resultaten'), 80);
+      openCategoryPage(category);
     }
   };
 
@@ -430,6 +465,10 @@ export default function App() {
   const activeUrlCategoryObj = categorySlugFromUrl
     ? apiCategories.find((c) => c.slug === categorySlugFromUrl || c.id === categorySlugFromUrl) ?? null
     : null;
+  const activeUrlParentObj =
+    activeUrlCategoryObj?.parent_id
+      ? apiCategories.find((c) => c.id === activeUrlCategoryObj.parent_id) ?? null
+      : null;
   const activeUrlCategoryProducts = categorySlugFromUrl
     ? products.filter((p) => matchesCategoryFilter(p, categorySlugFromUrl, apiCategories))
     : [];
@@ -486,45 +525,22 @@ export default function App() {
             onToggleSave={handleToggleSave}
           />
         ) : categorySlugFromUrl ? (
-          <section className="mx-auto max-w-[1360px] px-4 sm:px-6 py-10">
-            <button
-              type="button"
-              onClick={() => navigatePath('/')}
-              className="text-[13.5px] font-semibold text-[#0A3761] hover:underline mb-4"
-            >
-              ← Terug naar overzicht
-            </button>
-            <h1 className="text-[28px] font-extrabold text-[#0A3761] mb-2">
-              {activeUrlCategoryObj?.name_nl ?? categorySlugFromUrl.replace(/-/g, ' ')}
-            </h1>
-            {activeUrlCategoryObj?.description_nl && (
-              <p className="text-[14.5px] text-slate-600 mb-6 max-w-[68ch]">
-                {activeUrlCategoryObj.description_nl}
-              </p>
-            )}
-            {activeUrlCategoryProducts.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-                <p className="text-[15.5px] font-bold text-[#0A3761]">
-                  Er zijn nog geen producten geplaatst in deze categorie.
-                </p>
-                <p className="mt-1 text-[13.5px] text-slate-500">
-                  Voeg producten toe via het beheerportaal om ze hier te tonen.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {activeUrlCategoryProducts.map((product) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    isSaved={wishlist.includes(product.id)}
-                    onToggleSave={handleToggleSave}
-                    onCompare={(p) => navigatePath(`/product/${(p as Product & { slug?: string }).slug || p.id}`)}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+          <CategoryPage
+            key={categorySlugFromUrl}
+            category={activeUrlCategoryObj}
+            parentCategory={activeUrlParentObj}
+            categorySlug={categorySlugFromUrl}
+            allCategories={apiCategories}
+            products={activeUrlCategoryProducts}
+            wishlist={wishlist}
+            onToggleSave={handleToggleSave}
+            onCompare={(p) => {
+              const slug = (p as Product & { slug?: string }).slug;
+              if (slug) navigatePath(`/product/${slug}`);
+              else setSelectedProduct(p);
+            }}
+            onNavigatePath={navigatePath}
+          />
         ) : pathname === '/blog' ? (
           <BlogListView
             posts={blogPosts}
@@ -641,13 +657,7 @@ export default function App() {
                 if (slug) navigatePath(`/product/${slug}`);
                 else setSelectedProduct(p);
               }}
-              onSelectCategory={(cat) => {
-                setActiveCategory(cat);
-                setActiveNavStrip(cat);
-                if (cat !== 'all') {
-                  setTimeout(() => scrollTo('filter-resultaten'), 80);
-                }
-              }}
+              onSelectCategory={openCategoryPage}
               onNavigatePath={navigatePath}
               onToast={showToast}
             />
@@ -658,11 +668,7 @@ export default function App() {
       <Footer
         cmsPages={cmsPages}
         categories={apiCategories}
-        onSelectCategory={(cat) => {
-          setActiveCategory(cat);
-          setActiveNavStrip(cat);
-          setTimeout(() => scrollTo('filter-resultaten'), 80);
-        }}
+        onSelectCategory={openCategoryPage}
         onScrollTo={scrollTo}
         onNavigatePath={navigatePath}
       />

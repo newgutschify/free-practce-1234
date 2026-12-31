@@ -49,11 +49,7 @@ export function Footer({
                 <li key={cat.id}>
                   <button
                     type="button"
-                    onClick={() => {
-                      onNavigatePath('/');
-                      onSelectCategory(cat.slug);
-                      setTimeout(() => onScrollTo('filter-resultaten'), 80);
-                    }}
+                    onClick={() => onSelectCategory(cat.slug)}
                     className="hover:text-white transition-colors"
                   >
                     {cat.name_nl}

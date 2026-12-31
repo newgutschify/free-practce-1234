@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { CategoryId, ComparisonCategory, Product } from '../types/catalog';
 import { CategoryGrid } from './CategoryGrid';
+import { ProductBrandLogo } from './ProductBrandLogo';
 
 interface IdealoHomeProps {
   products: (Product & { slug?: string; categorySlug?: string })[];
@@ -177,11 +178,14 @@ function IdealoCard({
         </div>
 
         <div className="mt-auto pt-3">
-          <div className="flex items-baseline gap-1">
-            <span className="text-[11px] font-medium text-slate-500">vanaf</span>
-            <span className="text-[17px] font-extrabold tracking-tight text-[#FF6600] tabular-nums leading-none">
-              {formatNlPrice(item.priceEur)}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1 min-w-0">
+              <span className="text-[11px] font-medium text-slate-500">vanaf</span>
+              <span className="text-[16.5px] font-extrabold tracking-tight text-[#FF6600] tabular-nums leading-none">
+                {formatNlPrice(item.priceEur)}
+              </span>
+            </div>
+            <ProductBrandLogo brand={item.fallbackBrand} size="xs" />
           </div>
         </div>
       </div>

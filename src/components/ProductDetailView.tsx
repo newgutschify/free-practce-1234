@@ -1,6 +1,7 @@
 import { ArrowLeft, CheckCircle2, ExternalLink, Heart, Star, TrendingDown } from 'lucide-react';
 import { formatEur } from '../lib/api';
 import { Product } from '../types/catalog';
+import { ProductBrandLogo } from './ProductBrandLogo';
 import { StoreLogo } from './StoreLogo';
 
 interface ProductDetailViewProps {
@@ -63,7 +64,7 @@ export function ProductDetailView({
         <div className="lg:col-span-7 flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-[12px] font-semibold">
-              <span className="uppercase tracking-wider text-slate-500">{product.brand}</span>
+              <ProductBrandLogo brand={product.brand} size="sm" />
               <span className="text-slate-300">·</span>
               <span className="text-[#0A3761]">{product.categoryLabel}</span>
               {product.dropPercent > 0 && (

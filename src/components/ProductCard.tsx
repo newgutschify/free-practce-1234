@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, Check, Heart, Package, Star, TrendingDown } from 'lucide-react';
 import { formatEuro } from '../data/catalog';
 import { Product } from '../types/catalog';
+import { ProductBrandLogo } from './ProductBrandLogo';
 
 interface ProductCardProps {
   product: Product;
@@ -114,15 +115,20 @@ export function ProductCard({
               </span>
             </div>
 
-            <div className="mt-0.5 flex items-baseline justify-between gap-2">
-              <span className="text-[24px] font-extrabold tracking-tight text-[#0A3761] tabular-nums leading-none">
+            <div className="mt-0.5 flex items-center justify-between gap-2">
+              <span className="text-[22px] font-extrabold tracking-tight text-[#FF6600] tabular-nums leading-none">
                 {formatEuro(product.lowestPrice)}
               </span>
-              <span className="inline-flex items-center gap-1 rounded bg-[#ECFDF5] px-2 py-0.5 text-[11.5px] font-bold text-[#047857] tabular-nums whitespace-nowrap">
-                <Check className="h-3 w-3 text-[#10B981]" strokeWidth={2.75} />
-                <span>Nu {formatEuro(product.savingsAmount)} goedkoper</span>
-              </span>
+              <ProductBrandLogo brand={product.brand} size="xs" />
             </div>
+            {product.savingsAmount > 0 && (
+              <div className="mt-1.5">
+                <span className="inline-flex items-center gap-1 rounded bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#047857] tabular-nums whitespace-nowrap">
+                  <Check className="h-3 w-3 text-[#10B981]" strokeWidth={2.75} />
+                  <span>Nu {formatEuro(product.savingsAmount)} goedkoper</span>
+                </span>
+              </div>
+            )}
 
             <p className="mt-2.5 min-h-[34px] text-[12px] leading-[1.4] text-slate-500">
               {product.featuredStoresText}
