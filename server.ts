@@ -22,8 +22,11 @@ import {
 } from './server/security.ts';
 import {
   ensureUniqueSlug,
+  isCouponDealExpired,
   loadDb,
+  MAX_RECENT_EXPIRED_PER_BRAND,
   newId,
+  pruneExpiredDeals,
   recalculateProductPrice,
   recordPathRedirect,
   saveDb,
@@ -272,6 +275,7 @@ function enrichCouponDeals(db: ReturnType<typeof loadDb>) {
         .filter((c): c is NonNullable<typeof c> => Boolean(c));
       return {
         ...deal,
+        is_expired: isCouponDealExpired(deal.expires_at),
         brand_name: brand?.name ?? 'Shop',
         brand_slug: brand?.slug ?? 'shop',
         brand_logo_url: brand?.logo_url ?? null,
@@ -702,11 +706,35 @@ async function startServer() {
   // Part 2: ONLY cpn_* data (zero products/merchants!)
   app.get('/api/public/coupons', (_req, res) => {
     const db = loadDb();
+    const { removedCount } = pruneExpiredDeals(db);
+    if (removedCount > 0) {
+      saveDb(db);
+    }
+
+    const allEnriched = enrichCouponDeals(db).filter((d) => d.is_active);
+    const activeDeals = allEnriched.filter((d) => !d.is_expired);
+
+    // Recently expired deals (within 5 days, max 4 per brand, newest expiry first)
+    const expiredByBrand = new Map<string, typeof allEnriched>();
+    for (const deal of allEnriched) {
+      if (!deal.is_expired) continue;
+      const list = expiredByBrand.get(deal.brand_id) ?? [];
+      list.push(deal);
+      expiredByBrand.set(deal.brand_id, list);
+    }
+    const recentExpiredDeals: typeof allEnriched = [];
+    for (const list of expiredByBrand.values()) {
+      list
+        .sort((a, b) => (b.expires_at ?? '').localeCompare(a.expires_at ?? ''))
+        .slice(0, MAX_RECENT_EXPIRED_PER_BRAND)
+        .forEach((d) => recentExpiredDeals.push(d));
+    }
+
     const activeBrands = db.cpn_brands
       .filter((b) => b.is_active)
       .map((b) => ({
         ...b,
-        active_deal_count: db.cpn_deals.filter((d) => d.brand_id === b.id && d.is_active).length,
+        active_deal_count: activeDeals.filter((d) => d.brand_id === b.id).length,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -715,12 +743,9 @@ async function startServer() {
       .sort((a, b) => a.sort_order - b.sort_order)
       .map((c) => ({
         ...c,
-        active_deal_count: db.cpn_deals.filter(
-          (d) => d.is_active && d.category_ids.includes(c.id),
-        ).length,
+        active_deal_count: activeDeals.filter((d) => d.category_ids.includes(c.id)).length,
       }));
 
-    const activeDeals = enrichCouponDeals(db).filter((d) => d.is_active);
     const hubPages = db.cpn_pages.filter((p) => p.is_published);
     const sharedPagesMapped = db.cmp_cms_pages
       .filter((p) => p.is_published && !hubPages.some((h) => h.slug === p.slug))
@@ -762,6 +787,7 @@ async function startServer() {
       brands: activeBrands,
       categories: activeCategories,
       deals: activeDeals,
+      expired_deals: recentExpiredDeals,
       pages: [...hubPages, ...sharedPagesMapped],
       sponsored_offers: sponsoredOffers,
       blog_posts: blogPosts,
@@ -2031,7 +2057,12 @@ async function startServer() {
 
   // cpn_deals
   app.get('/api/admin/gutscheine/deals', requirePart2, (_req, res) => {
-    res.json({ deals: enrichCouponDeals(loadDb()) });
+    const db = loadDb();
+    const { removedCount } = pruneExpiredDeals(db);
+    if (removedCount > 0) {
+      saveDb(db);
+    }
+    res.json({ deals: enrichCouponDeals(db), auto_deleted_expired: removedCount });
   });
 
   app.post('/api/admin/gutscheine/deals', requirePart2, (req, res) => {

@@ -21,6 +21,7 @@ export interface AdminCpnDeal {
   is_exclusive: boolean;
   is_featured: boolean;
   is_active: boolean;
+  is_expired?: boolean;
   priority: number;
   click_count: number;
   terms: string[];
@@ -342,7 +343,11 @@ export function GutscheineDealsManager({
                 </td>
                 <td className="px-4 py-3 tabular-nums">{d.click_count}</td>
                 <td className="px-4 py-3">
-                  {d.verified_at ? (
+                  {d.is_expired ? (
+                    <span className="text-[12px] font-semibold text-amber-700">
+                      Verlopen (auto-verwijdering na 5 dagen)
+                    </span>
+                  ) : d.verified_at ? (
                     <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#047857]">
                       <ShieldCheck className="h-3.5 w-3.5" /> Geverifieerd
                     </span>

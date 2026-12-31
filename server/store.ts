@@ -1685,8 +1685,10 @@ export function loadDb(): DualDatabaseSchema {
         }
       }
 
+      const expiredPrune = pruneExpiredDeals(parsed);
+
       cachedDb = parsed;
-      if (hubsAdded || cmpMigrated || seoMigrated || unifiedMigrated) {
+      if (hubsAdded || cmpMigrated || seoMigrated || unifiedMigrated || expiredPrune.removedCount > 0) {
         try {
           saveDb(parsed);
         } catch {
@@ -1707,6 +1709,93 @@ let onSaveHook: ((data: DualDatabaseSchema) => void) | null = null;
 
 export function registerOnSaveHook(hook: (data: DualDatabaseSchema) => void): void {
   onSaveHook = hook;
+}
+
+export const EXPIRED_DEAL_RETENTION_DAYS = 5;
+export const MAX_RECENT_EXPIRED_PER_BRAND = 4;
+
+function parseDateOnlyUtc(value: string | null): number | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const datePart = trimmed.slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    return Date.UTC(year, month, day);
+  }
+  const parsed = Date.parse(trimmed);
+  if (Number.isNaN(parsed)) return null;
+  const d = new Date(parsed);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+export function isCouponDealExpired(expiresAt: string | null, referenceNow = new Date()): boolean {
+  const expiryMs = parseDateOnlyUtc(expiresAt);
+  if (expiryMs === null) return false;
+  const todayMs = Date.UTC(
+    referenceNow.getUTCFullYear(),
+    referenceNow.getUTCMonth(),
+    referenceNow.getUTCDate(),
+  );
+  return expiryMs < todayMs;
+}
+
+/**
+ * Keeps all active deals + up to MAX_RECENT_EXPIRED_PER_BRAND most recently expired deals
+ * per brand that expired within the last EXPIRED_DEAL_RETENTION_DAYS days.
+ * Permanently removes older expired deals or excess expired deals from db.cpn_deals.
+ */
+export function pruneExpiredDeals(
+  db: DualDatabaseSchema,
+  referenceNow = new Date(),
+): { removedCount: number; removedIds: string[] } {
+  const todayMs = Date.UTC(
+    referenceNow.getUTCFullYear(),
+    referenceNow.getUTCMonth(),
+    referenceNow.getUTCDate(),
+  );
+  const cutoffMs = todayMs - EXPIRED_DEAL_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+  const active: DualDatabaseSchema['cpn_deals'] = [];
+  const expiredByBrand = new Map<string, Array<{ deal: DualDatabaseSchema['cpn_deals'][number]; expiryMs: number }>>();
+  const removedIds: string[] = [];
+
+  for (const deal of db.cpn_deals) {
+    const expiryMs = parseDateOnlyUtc(deal.expires_at);
+    if (expiryMs === null || expiryMs >= todayMs) {
+      active.push(deal);
+      continue;
+    }
+    // Expired more than 5 days ago -> permanently delete
+    if (expiryMs < cutoffMs) {
+      removedIds.push(deal.id);
+      continue;
+    }
+    const list = expiredByBrand.get(deal.brand_id) ?? [];
+    list.push({ deal, expiryMs });
+    expiredByBrand.set(deal.brand_id, list);
+  }
+
+  const keptExpired: DualDatabaseSchema['cpn_deals'] = [];
+  for (const list of expiredByBrand.values()) {
+    // Keep the most recently expired 3-4 deals (max MAX_RECENT_EXPIRED_PER_BRAND)
+    list.sort((a, b) => b.expiryMs - a.expiryMs || b.deal.updated_at.localeCompare(a.deal.updated_at));
+    for (let i = 0; i < list.length; i++) {
+      if (i < MAX_RECENT_EXPIRED_PER_BRAND) {
+        keptExpired.push(list[i].deal);
+      } else {
+        removedIds.push(list[i].deal.id);
+      }
+    }
+  }
+
+  if (removedIds.length > 0) {
+    db.cpn_deals = [...active, ...keptExpired];
+  }
+  return { removedCount: removedIds.length, removedIds };
 }
 
 export function saveDb(data: DualDatabaseSchema): void {

@@ -30,6 +30,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
   const [brands, setBrands] = useState<GutscheinBrand[]>([]);
   const [categories, setCategories] = useState<GutscheinCategory[]>([]);
   const [deals, setDeals] = useState<GutscheinDeal[]>([]);
+  const [expiredDeals, setExpiredDeals] = useState<GutscheinDeal[]>([]);
   const [pages, setPages] = useState<GutscheinPage[]>([]);
   const [sponsoredOffers, setSponsoredOffers] = useState<GutscheinSponsoredOffer[]>([]);
   const [blogPosts, setBlogPosts] = useState<GutscheinBlogPost[]>([]);
@@ -46,6 +47,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
         brands: GutscheinBrand[];
         categories: GutscheinCategory[];
         deals: GutscheinDeal[];
+        expired_deals?: GutscheinDeal[];
         pages: GutscheinPage[];
         sponsored_offers?: GutscheinSponsoredOffer[];
         blog_posts?: GutscheinBlogPost[];
@@ -53,6 +55,7 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
       setBrands(res.brands ?? []);
       setCategories(res.categories ?? []);
       setDeals(res.deals ?? []);
+      setExpiredDeals(res.expired_deals ?? []);
       setPages(res.pages ?? []);
       setSponsoredOffers(res.sponsored_offers ?? []);
       setBlogPosts(res.blog_posts ?? []);
@@ -145,7 +148,13 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
     let desc =
       'Dagelijks gecontroleerde kortingscodes, vouchercodes en directe deals voor tuinmeubelen, gereedschap, barbecues en wonen bij Nederlandse topwinkels.';
     if (activeBrand) {
-      title = activeBrand.meta_title || `${activeBrand.name} kortingscodes & deals | Dealyx`;
+      const monthYear = new Date().toLocaleDateString('nl-NL', {
+        month: 'long',
+        year: 'numeric',
+      });
+      title =
+        activeBrand.meta_title ||
+        `${activeBrand.name} kortingscodes ${monthYear} | Dealyx`;
       desc = activeBrand.meta_description || activeBrand.description;
     } else if (activeCategory) {
       title = activeCategory.meta_title || `${activeCategory.name} kortingscodes | Dealyx`;
@@ -304,7 +313,11 @@ export function GutscheineApp({ pathname, onNavigate }: GutscheineAppProps) {
         <BrandStorePage
           brand={activeBrand}
           deals={deals.filter((d) => d.brand_id === activeBrand.id)}
+          expiredDeals={expiredDeals.filter((d) => d.brand_id === activeBrand.id)}
+          allBrands={brands}
+          allDeals={deals}
           onBack={() => onNavigate('/kortingscode/bedrijven')}
+          onNavigate={onNavigate}
           onSelectDeal={setSelectedDeal}
           onVote={handleVote}
         />

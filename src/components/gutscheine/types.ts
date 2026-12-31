@@ -46,6 +46,7 @@ export interface GutscheinDeal {
   is_exclusive: boolean;
   is_featured: boolean;
   is_active: boolean;
+  is_expired?: boolean;
   priority: number;
   click_count: number;
   success_rate: number;
